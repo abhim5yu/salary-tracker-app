@@ -1,0 +1,53 @@
+package com.salarytracker
+
+import android.Manifest
+import android.os.Bundle
+import android.pm.PackageManager
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.ui.Modifier
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.salarytracker.ui.SalaryViewModel
+import com.salarytracker.ui.screens.DashboardScreen
+import com.salarytracker.ui.theme.SalaryTrackerTheme
+
+class MainActivity : ComponentActivity() {
+
+    private val permissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) { }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+
+        val smsPermissions = arrayOf(Manifest.permission.READ_SMS, Manifest.permission.RECEIVE_SMS)
+        val needsRequest = smsPermissions.any {
+            ContextCompat.checkSelfPermission(this, it) != PackageManager.PERMISSION_GRANTED
+        }
+        if (needsRequest) {
+            permissionLauncher.launch(smsPermissions)
+        }
+
+        setContent {
+            SalaryTrackerTheme {
+                Surface(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(MaterialTheme.colorScheme.background)
+                ) {
+                    val viewModel: SalaryViewModel = viewModel()
+                    if (!needsRequest) {
+                        viewModel.scanExistingInbox()
+                    }
+                    DashboardScreen(viewModel)
+                }
+            }
+        }
+    }
+}

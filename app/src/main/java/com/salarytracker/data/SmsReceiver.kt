@@ -1,0 +1,27 @@
+package com.salarytracker.data
+
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.provider.Telephony
+
+class SmsReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action != Telephony.Sms.Intents.SMS_RECEIVED_ACTION) return
+
+        val messages = Telephony.Sms.Intents.getMessagesFromIntent(intent)
+        val repository = SalaryRepository.getInstance(context)
+
+        val parsed = messages.mapNotNull { sms ->
+            SalaryParser.parse(
+                message = sms.messageBody ?: return@mapNotNull null,
+                sender = sms.originatingAddress ?: "Unknown",
+                timestamp = sms.timestampMillis
+            )
+        }
+
+        if (parsed.isNotEmpty()) {
+            repository.addEntries(parsed)
+        }
+    }
+}

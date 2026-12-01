@@ -1,0 +1,49 @@
+package com.salarytracker.ui
+
+import android.app.Application
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.salarytracker.data.SalaryEntry
+import com.salarytracker.data.SalaryRepository
+import com.salarytracker.data.SmsInboxReader
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import java.util.Calendar
+
+class SalaryViewModel(application: Application) : AndroidViewModel(application) {
+
+    private val repository = SalaryRepository.getInstance(application)
+
+    val entries: StateFlow<List<SalaryEntry>> = repository.entries.stateIn(
+        viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList()
+    )
+
+    val thisMonthTotal: StateFlow<Double> = repository.entries.map { list ->
+        val cal = Calendar.getInstance()
+        val month = cal.get(Calendar.MONTH)
+        val year = cal.get(Calendar.YEAR)
+        list.filter {
+            val c = Calendar.getInstance().apply { timeInMillis = it.timestamp }
+            c.get(Calendar.MONTH) == month && c.get(Calendar.YEAR) == year
+        }.sumOf { it.amount }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0.0)
+
+    /** Progress vs. the trailing 3-month average - purely a visual motivator, no external goal needed. */
+    val progressVsAverage: StateFlow<Float> = repository.entries.map { list ->
+        if (list.size < 2) return@map if (list.isEmpty()) 0f else 1f
+        val average = list.take(6).map { it.amount }.average()
+        val latest = list.first().amount
+        if (average <= 0.0) 0f else (latest / average).toFloat().coerceIn(0f, 1f)
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0f)
+
+    fun scanExistingInbox() {
+        viewModelScope.launch(Dispatchers.IO) {
+            val found = SmsInboxReader.scanInbox(getApplication())
+            if (found.isNotEmpty()) repository.addEntries(found)
+        }
+    }
+}
