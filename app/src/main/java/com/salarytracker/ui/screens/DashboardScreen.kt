@@ -66,7 +66,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.salarytracker.data.SalaryBreakup
 import com.salarytracker.data.SalaryEntry
 import com.salarytracker.ui.PasteOutcome
 import com.salarytracker.ui.SalaryViewModel
@@ -107,7 +106,7 @@ fun DashboardScreen(viewModel: SalaryViewModel = viewModel()) {
                 onOpenSettings = { route = Route.Settings },
                 onOpenImport = { route = Route.Import(it) }
             )
-            Route.Settings -> SettingsScreen(onBack = { route = Route.Home })
+            Route.Settings -> SettingsScreen(onBack = { route = Route.Home }, viewModel = viewModel)
             is Route.Import -> ImportScreen(
                 viewModel = viewModel,
                 sender = current.sender,
@@ -126,6 +125,7 @@ private fun HomeScreen(
     val entries by viewModel.entries.collectAsState()
     val total by viewModel.total.collectAsState()
     val senders by viewModel.senders.collectAsState()
+    val breakup by viewModel.breakup.collectAsState()
     var tabIndex by remember { mutableIntStateOf(0) }
     var input by remember { mutableStateOf("") }
     var message by remember { mutableStateOf<String?>(null) }
@@ -147,16 +147,30 @@ private fun HomeScreen(
     }
     val shownTotal = fromTotal + (toTotal - fromTotal) * frac.value
 
-    // Progress = latest credit vs the monthly gross from the company breakup
-    val gross = SalaryBreakup.monthlyGross
+    // Progress = latest credit vs the monthly gross the user typed into Settings (none built in)
+    val gross = breakup.gross
     val latest = entries.firstOrNull()?.amount
-    val progress = if (latest == null) 0f else (latest / gross).toFloat().coerceIn(0f, 1f)
-    val caption = if (latest == null) {
-        "Monthly salary " + formatRupees(gross) + " \u2022 nothing added yet"
-    } else {
-        "Latest " + formatRupees(latest) + " of " + formatRupees(gross) +
+    val progress = if (latest == null || gross <= 0.0) 0f else (latest / gross).toFloat().coerceIn(0f, 1f)
+    val caption = when {
+        gross <= 0.0 && latest == null -> "Add your salary breakup in Settings"
+        gross <= 0.0 -> "Latest " + formatRupees(latest!!) + " \u2022 add your salary breakup in Settings"
+        latest == null -> "Monthly salary " + formatRupees(gross) + " \u2022 nothing added yet"
+        else -> "Latest " + formatRupees(latest) + " of " + formatRupees(gross) +
             " (" + (latest / gross * 100).roundToInt() + "%)"
     }
+    // How much the company took = typed gross - latest credit
+    val tookLine: String? = if (gross > 0.0 && latest != null) {
+        val diff = gross - latest
+        if (diff >= 0.0) {
+            var s = "Company took " + formatRupees(diff)
+            if (breakup.totalDeductions > 0.0) {
+                s += " \u2022 listed deductions " + formatRupees(breakup.totalDeductions)
+            }
+            s
+        } else {
+            "Received " + formatRupees(-diff) + " more than your breakup"
+        }
+    } else null
 
     fun submit(text: String) {
         val outcome = viewModel.addFromText(text)
@@ -229,6 +243,13 @@ private fun HomeScreen(
                         style = MaterialTheme.typography.bodyLarge,
                         color = MaterialTheme.colorScheme.onSurface
                     )
+                    if (tookLine != null) {
+                        Text(
+                            text = tookLine,
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = NeonLime
+                        )
+                    }
                 }
             }
         }

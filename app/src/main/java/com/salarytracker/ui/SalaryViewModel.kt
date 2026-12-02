@@ -3,6 +3,8 @@ package com.salarytracker.ui
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.salarytracker.data.Breakup
+import com.salarytracker.data.BreakupRepository
 import com.salarytracker.data.ParseResult
 import com.salarytracker.data.SalaryEntry
 import com.salarytracker.data.SalaryParser
@@ -28,6 +30,7 @@ class SalaryViewModel(application: Application) : AndroidViewModel(application) 
 
     private val repository = SalaryRepository.getInstance(application)
     private val senderRepository = SenderRepository.getInstance(application)
+    private val breakupRepository = BreakupRepository.getInstance(application)
 
     val entries: StateFlow<List<SalaryEntry>> = repository.entries.stateIn(
         viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList()
@@ -37,6 +40,15 @@ class SalaryViewModel(application: Application) : AndroidViewModel(application) 
     val total: StateFlow<Double> = repository.entries.map { list ->
         list.sumOf { it.amount }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0.0)
+
+    /** Salary breakup typed in by the user (empty until added). */
+    val breakup: StateFlow<Breakup> = breakupRepository.breakup
+
+    fun addBreakupItem(deduction: Boolean, name: String, amount: Double): Boolean =
+        breakupRepository.add(deduction, name, amount)
+
+    fun removeBreakupItem(deduction: Boolean, index: Int) =
+        breakupRepository.remove(deduction, index)
 
     /** Sender names the user typed in by hand. */
     val senders: StateFlow<List<String>> = senderRepository.senders
