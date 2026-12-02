@@ -19,6 +19,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import java.util.Calendar
 
 sealed class PasteOutcome {
     data class Added(val amount: Double) : PasteOutcome()
@@ -77,11 +78,15 @@ class SalaryViewModel(application: Application) : AndroidViewModel(application) 
         _candidates.value = null
     }
 
+    /** Pasted text: the entry gets the date written in the SMS (else the moment of pasting). */
     fun addFromText(text: String): PasteOutcome {
         return when (val result = SalaryParser.parseManual(text, System.currentTimeMillis())) {
-            is ParseResult.Found ->
-                if (repository.addManual(result.entry)) PasteOutcome.Added(result.entry.amount)
+            is ParseResult.Found -> {
+                val received = SalaryParser.messageTime(result.entry.rawMessage)
+                val entry = if (received != null) result.entry.copy(timestamp = received) else result.entry
+                if (repository.addManual(entry)) PasteOutcome.Added(entry.amount)
                 else PasteOutcome.Duplicate
+            }
             ParseResult.NoAmount -> PasteOutcome.NoAmount
             ParseResult.LooksLikeDebit -> PasteOutcome.LooksLikeDebit
         }
@@ -95,8 +100,15 @@ class SalaryViewModel(application: Application) : AndroidViewModel(application) 
         deductions: List<BreakupItem>
     ): Boolean {
         val name = source.trim().ifEmpty { "Manual" }
-        val raw = "Manual entry \u2022 " + name + " \u2022 " + amount + " \u2022 " + timestamp
-        return repository.addManual(SalaryEntry(amount, timestamp, name, raw, deductions))
+        // A past date arrives from the form as a 12:00 placeholder: store it as midnight = date only
+        val cal = Calendar.getInstance()
+        cal.timeInMillis = timestamp
+        val placeholder = cal.get(Calendar.HOUR_OF_DAY) == 12 && cal.get(Calendar.MINUTE) == 0 &&
+            cal.get(Calendar.SECOND) == 0 && cal.get(Calendar.MILLISECOND) == 0
+        if (placeholder) cal.set(Calendar.HOUR_OF_DAY, 0)
+        val ts = cal.timeInMillis
+        val raw = "Manual entry \u2022 " + name + " \u2022 " + amount + " \u2022 " + ts
+        return repository.addManual(SalaryEntry(amount, ts, name, raw, deductions))
     }
 
     fun addImported(entry: SalaryEntry) {

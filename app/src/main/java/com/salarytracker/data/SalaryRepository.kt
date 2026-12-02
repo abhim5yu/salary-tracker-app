@@ -12,6 +12,8 @@ import org.json.JSONObject
  * for a single-list dataset). Duplicates are detected with [SalaryParser.dedupKey]
  * (UTR/RRN/Ref number, else normalized message text).
  * Older saves have no "deductions" key and load with an empty list (data preserved).
+ * Entries pasted before 0.10.1 were stamped with the paste time; on load their timestamp is replaced
+ * by the date written in the SMS itself (only the timestamp changes, nothing is deleted).
  */
 class SalaryRepository(context: Context) {
 
@@ -97,7 +99,7 @@ class SalaryRepository(context: Context) {
         val json = prefs.getString("entries", null) ?: return emptyList()
         return try {
             val array = JSONArray(json)
-            (0 until array.length()).map { i ->
+            val loaded = (0 until array.length()).map { i ->
                 val obj = array.getJSONObject(i)
                 val dedArray = obj.optJSONArray("deductions")
                 val ded = if (dedArray == null) emptyList() else (0 until dedArray.length()).mapNotNull { j ->
@@ -112,7 +114,17 @@ class SalaryRepository(context: Context) {
                     rawMessage = obj.getString("rawMessage"),
                     deductions = ded
                 )
-            }.sortedByDescending { it.timestamp }
+            }
+            // Pasted entries: use the date written in the SMS instead of the moment of pasting
+            val fixed = loaded.map { e ->
+                if (e.sender == "Pasted") {
+                    val t = SalaryParser.messageTime(e.rawMessage)
+                    if (t != null && t != e.timestamp) e.copy(timestamp = t) else e
+                } else e
+            }
+            val sorted = fixed.sortedByDescending { it.timestamp }
+            if (fixed != loaded) persist(sorted)
+            sorted
         } catch (e: Exception) {
             emptyList()
         }

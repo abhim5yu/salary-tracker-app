@@ -38,6 +38,8 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -66,6 +68,7 @@ import com.salarytracker.ui.components.BentoCard
 import com.salarytracker.ui.components.HatchedProgress
 import com.salarytracker.ui.components.PillButton
 import com.salarytracker.ui.components.PillTabs
+import com.salarytracker.ui.components.StableAmountText
 import com.salarytracker.ui.formatDate
 import com.salarytracker.ui.formatRupees
 import com.salarytracker.ui.theme.NeonLime
@@ -73,6 +76,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import kotlin.math.roundToInt
+import kotlin.math.roundToLong
 
 private sealed class Route {
     object Home : Route()
@@ -126,17 +130,22 @@ private fun HomeScreen(
 
     BackHandler(enabled = showSheet) { showSheet = false }
 
-    // Count-up animation for the big total (Double-safe: animates a 0..1 fraction)
-    var fromTotal by remember { mutableStateOf(0.0) }
-    var toTotal by remember { mutableStateOf(0.0) }
+    // Count-up for the big total. Starts from the current value (no re-count when coming back to Home),
+    // counts whole rupees only (no flickering decimals) and settles on the exact amount.
+    var fromTotal by remember { mutableStateOf(total) }
+    var toTotal by remember { mutableStateOf(total) }
     val frac = remember { Animatable(1f) }
     LaunchedEffect(total) {
-        fromTotal = fromTotal + (toTotal - fromTotal) * frac.value
-        toTotal = total
-        frac.snapTo(0f)
-        frac.animateTo(1f, tween(700))
+        if (total != toTotal) {
+            fromTotal = fromTotal + (toTotal - fromTotal) * frac.value
+            toTotal = total
+            frac.snapTo(0f)
+            frac.animateTo(1f, tween(700))
+        }
     }
     val shownTotal = fromTotal + (toTotal - fromTotal) * frac.value
+    val totalText = if (frac.value < 1f) formatRupees(shownTotal.roundToLong().toDouble())
+    else formatRupees(total)
 
     // Latest payout vs the monthly gross the user typed into Settings (none built in)
     val gross = breakup.gross
@@ -216,12 +225,11 @@ private fun HomeScreen(
                 BentoCard(modifier = Modifier.fillMaxWidth()) {
                     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text(
-                                text = formatRupees(shownTotal),
-                                fontSize = 54.sp,
+                            StableAmountText(
+                                text = totalText,
+                                fontSize = if (totalText.length > 11) 44.sp else 54.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                maxLines = 1
+                                color = MaterialTheme.colorScheme.onSurface
                             )
                             Text(
                                 text = "Cumulative salary (All-time)",
@@ -332,6 +340,7 @@ private fun HomeScreen(
     }
 }
 
+/** Tap the card to expand / collapse the full message. Remove lives in the ⋮ menu. */
 @Composable
 private fun EntryCard(
     entry: SalaryEntry,
@@ -339,9 +348,10 @@ private fun EntryCard(
     onToggle: () -> Unit,
     onRemove: () -> Unit
 ) {
+    var menuOpen by remember { mutableStateOf(false) }
     // Source = payer named in the SMS, else the saved sender/source (manual entries use what the user typed)
     val source = SalaryParser.details(entry.rawMessage).payer ?: entry.sender
-    BentoCard(modifier = Modifier.fillMaxWidth()) {
+    BentoCard(modifier = Modifier.fillMaxWidth(), onClick = onToggle) {
         Row(verticalAlignment = Alignment.Top) {
             Box(
                 modifier = Modifier
@@ -395,24 +405,26 @@ private fun EntryCard(
                 )
             }
             Spacer(Modifier.width(8.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                PillButton(
-                    text = "Remove",
-                    filled = false,
-                    onClick = onRemove,
-                    horizontalPadding = 14.dp,
-                    verticalPadding = 8.dp
-                )
+            Box {
                 Icon(
                     imageVector = Icons.Rounded.MoreVert,
-                    contentDescription = "Show full message",
+                    contentDescription = "More options",
                     tint = MaterialTheme.colorScheme.secondary,
                     modifier = Modifier
-                        .size(36.dp)
+                        .size(40.dp)
                         .clip(CircleShape)
-                        .clickable(onClick = onToggle)
-                        .padding(6.dp)
+                        .clickable { menuOpen = true }
+                        .padding(8.dp)
                 )
+                DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                    DropdownMenuItem(
+                        text = { Text("Remove") },
+                        onClick = {
+                            menuOpen = false
+                            onRemove()
+                        }
+                    )
+                }
             }
         }
     }

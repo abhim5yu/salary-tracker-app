@@ -42,6 +42,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import com.salarytracker.data.SalaryEntry
 import com.salarytracker.data.SalaryParser
 import com.salarytracker.ui.SalaryViewModel
 import com.salarytracker.ui.components.BentoCard
@@ -52,9 +53,10 @@ import com.salarytracker.ui.formatRupees
 import com.salarytracker.ui.theme.NeonLime
 
 /**
- * Shows the credit SMS that mention [sender] (a name the user typed in). Tap a card (the amount) to
- * import it. Messages that are already in the app are hidden, and duplicate messages (same UTR/text)
- * are collapsed, so nothing is shown or imported twice.
+ * Shows the credit SMS that mention [sender] (a name the user typed in). New messages come first:
+ * tap a card (the amount) to import it. Messages already in the app are NOT hidden: they are listed
+ * below under "Already saved" with a check mark, so the user can see nothing is missing.
+ * Duplicate messages (same UTR/text) are collapsed, so nothing is shown or imported twice.
  */
 @Composable
 fun ImportScreen(
@@ -90,7 +92,7 @@ fun ImportScreen(
     val list = candidates
     val savedKeys = entries.map { SalaryParser.dedupKey(it.rawMessage) }.toSet()
     val visible = list?.filter { SalaryParser.dedupKey(it.rawMessage) !in savedKeys }
-    val hidden = if (list != null && visible != null) list.size - visible.size else 0
+    val saved = list?.filter { SalaryParser.dedupKey(it.rawMessage) in savedKeys }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -148,7 +150,7 @@ fun ImportScreen(
                     }
                 }
             }
-        } else if (list == null || visible == null) {
+        } else if (list == null || visible == null || saved == null) {
             item {
                 BentoCard(modifier = Modifier.fillMaxWidth()) {
                     Text(
@@ -158,103 +160,68 @@ fun ImportScreen(
                     )
                 }
             }
-        } else if (visible.isEmpty()) {
-            item {
-                BentoCard(modifier = Modifier.fillMaxWidth()) {
-                    Text(
-                        text = if (hidden > 0) {
-                            "All " + hidden + " message(s) from this sender are already added."
-                        } else {
-                            "No credit messages found that mention \"" + sender + "\"."
-                        },
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.secondary
-                    )
-                }
-            }
         } else {
-            item {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = "Tap an amount to add it",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.secondary,
-                        modifier = Modifier.weight(1f)
-                    )
-                    PillButton(
-                        text = "Add all (" + visible.size + ")",
-                        icon = Icons.Rounded.Add,
-                        onClick = {
-                            viewModel.addImportedAll(visible)
-                            message = "Added " + visible.size + " message(s)"
-                        },
-                        horizontalPadding = 18.dp,
-                        verticalPadding = 10.dp
-                    )
-                }
-            }
-
-            items(visible, key = { SalaryParser.dedupKey(it.rawMessage) }) { c ->
-                val d = SalaryParser.details(c.rawMessage)
-                val bankLine = listOfNotNull(d.bank ?: c.sender, d.account).joinToString(" \u2022 ")
-                BentoCard(
-                    modifier = Modifier.fillMaxWidth(),
-                    onClick = {
-                        viewModel.addImported(c)
-                        message = "Added " + formatRupees(c.amount)
-                    }
-                ) {
-                    Row(verticalAlignment = Alignment.Top) {
-                        Column(
-                            modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            Text(
-                                formatRupees(c.amount),
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = NeonLime
-                            )
-                            Text(
-                                formatDate(c.timestamp),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.secondary
-                            )
-                            Text(
-                                bankLine,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.secondary
-                            )
-                            Text(
-                                text = c.rawMessage,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.secondary.copy(alpha = 0.7f),
-                                maxLines = 3,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                        Spacer(Modifier.width(10.dp))
-                        Icon(
-                            imageVector = Icons.Rounded.Add,
-                            contentDescription = "Add",
-                            tint = NeonLime,
-                            modifier = Modifier.size(28.dp)
+            if (visible.isEmpty()) {
+                item {
+                    BentoCard(modifier = Modifier.fillMaxWidth()) {
+                        Text(
+                            text = if (saved.isNotEmpty()) {
+                                "No new messages. Everything from this sender is already saved."
+                            } else {
+                                "No credit messages found that mention \"" + sender + "\"."
+                            },
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.secondary
                         )
                     }
                 }
+            } else {
+                item {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "New \u2022 tap an amount to add it",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.secondary,
+                            modifier = Modifier.weight(1f)
+                        )
+                        PillButton(
+                            text = "Add all (" + visible.size + ")",
+                            icon = Icons.Rounded.Add,
+                            onClick = {
+                                viewModel.addImportedAll(visible)
+                                message = "Added " + visible.size + " message(s)"
+                            },
+                            horizontalPadding = 18.dp,
+                            verticalPadding = 10.dp
+                        )
+                    }
+                }
+                items(visible, key = { "new-" + SalaryParser.dedupKey(it.rawMessage) }) { c ->
+                    MessageCard(
+                        c = c,
+                        saved = false,
+                        onClick = {
+                            viewModel.addImported(c)
+                            message = "Added " + formatRupees(c.amount)
+                        }
+                    )
+                }
             }
 
-            if (hidden > 0) {
+            if (saved.isNotEmpty()) {
                 item {
                     Text(
-                        text = hidden.toString() + " already added (hidden)",
+                        text = "Already saved (" + saved.size + ") \u2022 nothing missed",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.secondary
                     )
+                }
+                items(saved, key = { "saved-" + SalaryParser.dedupKey(it.rawMessage) }) { c ->
+                    MessageCard(c = c, saved = true, onClick = null)
                 }
             }
         }
@@ -271,5 +238,72 @@ fun ImportScreen(
                 verticalPadding = 10.dp
             )
         }
+    }
+}
+
+/** One SMS card. New = lime amount + "+" (tap to add). Saved = plain amount + check mark, not tappable. */
+@Composable
+private fun MessageCard(c: SalaryEntry, saved: Boolean, onClick: (() -> Unit)?) {
+    val d = SalaryParser.details(c.rawMessage)
+    val bankLine = listOfNotNull(d.bank ?: c.sender, d.account).joinToString(" \u2022 ")
+    val body: @Composable () -> Unit = {
+        Row(verticalAlignment = Alignment.Top) {
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Text(
+                    formatRupees(c.amount),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = if (saved) MaterialTheme.colorScheme.onSurface else NeonLime
+                )
+                Text(
+                    formatDate(c.timestamp),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.secondary
+                )
+                Text(
+                    bankLine,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.secondary
+                )
+                Text(
+                    text = c.rawMessage,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.secondary.copy(alpha = 0.7f),
+                    maxLines = 3,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            Spacer(Modifier.width(10.dp))
+            if (saved) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Icon(
+                        imageVector = Icons.Rounded.CheckCircle,
+                        contentDescription = "Saved",
+                        tint = NeonLime,
+                        modifier = Modifier.size(28.dp)
+                    )
+                    Text(
+                        "Saved",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = NeonLime
+                    )
+                }
+            } else {
+                Icon(
+                    imageVector = Icons.Rounded.Add,
+                    contentDescription = "Add",
+                    tint = NeonLime,
+                    modifier = Modifier.size(28.dp)
+                )
+            }
+        }
+    }
+    if (onClick != null) {
+        BentoCard(modifier = Modifier.fillMaxWidth(), onClick = onClick) { body() }
+    } else {
+        BentoCard(modifier = Modifier.fillMaxWidth()) { body() }
     }
 }

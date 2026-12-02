@@ -1,5 +1,6 @@
 package com.salarytracker.data
 
+import java.util.Calendar
 import java.util.regex.Pattern
 
 sealed class ParseResult {
@@ -51,6 +52,61 @@ object SalaryParser {
         "\\b(?:utr|rrn|ref\\.?\\s*no\\.?)[^A-Za-z0-9]{0,3}([A-Za-z0-9]{8,})",
         Pattern.CASE_INSENSITIVE
     )
+
+    // Date written inside an SMS: "01/12/2026", "01-12-26", "01-Dec-2026", "1 Dec 2026"
+    private val monthNames = listOf("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec")
+    private val numericDatePattern = Pattern.compile("\\b(\\d{1,2})[/-](\\d{1,2})[/-](\\d{4}|\\d{2})\\b")
+    private val namedDatePattern = Pattern.compile("\\b(\\d{1,2})[-\\s]([A-Za-z]{3})[A-Za-z]*[-\\s,]*(\\d{4}|\\d{2})\\b")
+    private val timePattern = Pattern.compile("\\b(\\d{1,2}):(\\d{2})(?::(\\d{2}))?\\s*(am|pm)?\\b", Pattern.CASE_INSENSITIVE)
+
+    /**
+     * Date (and time, if the text has one) written inside the message, as epoch millis; null if none.
+     * Without a time in the text the result is local midnight, which the UI shows as date only.
+     */
+    fun messageTime(text: String): Long? {
+        val day: Int
+        val month: Int
+        var year: Int
+        val numeric = numericDatePattern.matcher(text)
+        val named = namedDatePattern.matcher(text)
+        if (numeric.find()) {
+            day = numeric.group(1).toInt()
+            month = numeric.group(2).toInt()
+            year = numeric.group(3).toInt()
+        } else if (named.find()) {
+            val idx = monthNames.indexOf(named.group(2).lowercase())
+            if (idx < 0) return null
+            day = named.group(1).toInt()
+            month = idx + 1
+            year = named.group(3).toInt()
+        } else {
+            return null
+        }
+        if (year < 100) year += 2000
+        if (year < 2000 || year > 2100) return null
+
+        var hour = 0
+        var minute = 0
+        var second = 0
+        val t = timePattern.matcher(text)
+        if (t.find()) {
+            hour = t.group(1).toInt()
+            minute = t.group(2).toInt()
+            second = t.group(3)?.toIntOrNull() ?: 0
+            val ampm = t.group(4)?.lowercase()
+            if (ampm == "pm" && hour < 12) hour += 12
+            if (ampm == "am" && hour == 12) hour = 0
+        }
+        return try {
+            val cal = Calendar.getInstance()
+            cal.isLenient = false
+            cal.clear()
+            cal.set(year, month - 1, day, hour, minute, second)
+            cal.timeInMillis
+        } catch (e: Exception) {
+            null
+        }
+    }
 
     /**
      * Identity of a transaction, used to avoid duplicates: the UTR/RRN/Ref number when the SMS has one
