@@ -11,6 +11,7 @@ import org.json.JSONObject
  * Lightweight persistence via SharedPreferences + JSON (no extra DB dependency needed
  * for a single-list dataset). Duplicates are detected with [SalaryParser.dedupKey]
  * (UTR/RRN/Ref number, else normalized message text).
+ * Older saves have no "deductions" key and load with an empty list (data preserved).
  */
 class SalaryRepository(context: Context) {
 
@@ -82,6 +83,11 @@ class SalaryRepository(context: Context) {
             obj.put("timestamp", it.timestamp)
             obj.put("sender", it.sender)
             obj.put("rawMessage", it.rawMessage)
+            val ded = JSONArray()
+            it.deductions.forEach { d ->
+                ded.put(JSONObject().put("name", d.name).put("amount", d.monthly))
+            }
+            obj.put("deductions", ded)
             array.put(obj)
         }
         prefs.edit().putString("entries", array.toString()).apply()
@@ -93,11 +99,18 @@ class SalaryRepository(context: Context) {
             val array = JSONArray(json)
             (0 until array.length()).map { i ->
                 val obj = array.getJSONObject(i)
+                val dedArray = obj.optJSONArray("deductions")
+                val ded = if (dedArray == null) emptyList() else (0 until dedArray.length()).mapNotNull { j ->
+                    val d = dedArray.optJSONObject(j) ?: return@mapNotNull null
+                    val name = d.optString("name")
+                    if (name.isEmpty()) null else BreakupItem(name, d.optDouble("amount", 0.0))
+                }
                 SalaryEntry(
                     amount = obj.getDouble("amount"),
                     timestamp = obj.getLong("timestamp"),
                     sender = obj.getString("sender"),
-                    rawMessage = obj.getString("rawMessage")
+                    rawMessage = obj.getString("rawMessage"),
+                    deductions = ded
                 )
             }.sortedByDescending { it.timestamp }
         } catch (e: Exception) {

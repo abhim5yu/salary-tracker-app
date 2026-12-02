@@ -4,6 +4,7 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.salarytracker.data.Breakup
+import com.salarytracker.data.BreakupItem
 import com.salarytracker.data.BreakupRepository
 import com.salarytracker.data.ParseResult
 import com.salarytracker.data.SalaryEntry
@@ -84,6 +85,18 @@ class SalaryViewModel(application: Application) : AndroidViewModel(application) 
             ParseResult.NoAmount -> PasteOutcome.NoAmount
             ParseResult.LooksLikeDebit -> PasteOutcome.LooksLikeDebit
         }
+    }
+
+    /** Manual entry: amount received, source name, date, itemized deductions. False = already saved. */
+    fun addManualEntry(
+        amount: Double,
+        source: String,
+        timestamp: Long,
+        deductions: List<BreakupItem>
+    ): Boolean {
+        val name = source.trim().ifEmpty { "Manual" }
+        val raw = "Manual entry \u2022 " + name + " \u2022 " + amount + " \u2022 " + timestamp
+        return repository.addManual(SalaryEntry(amount, timestamp, name, raw, deductions))
     }
 
     fun addImported(entry: SalaryEntry) {
