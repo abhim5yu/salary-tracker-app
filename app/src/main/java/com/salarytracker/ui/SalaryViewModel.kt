@@ -7,9 +7,11 @@ import com.salarytracker.data.ParseResult
 import com.salarytracker.data.SalaryEntry
 import com.salarytracker.data.SalaryParser
 import com.salarytracker.data.SalaryRepository
+import com.salarytracker.data.SenderScanner
 import com.salarytracker.data.SettingsRepository
 import com.salarytracker.data.SmsInboxReader
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
@@ -25,6 +27,9 @@ sealed class PasteOutcome {
     object NoAmount : PasteOutcome()
     object LooksLikeDebit : PasteOutcome()
 }
+
+/** found = matching messages seen, added = new ones saved (found - added = duplicates skipped). */
+private data class ScanResult(val found: Int, val added: Int, val permissionDenied: Boolean = false)
 
 class SalaryViewModel(application: Application) : AndroidViewModel(application) {
 
@@ -78,6 +83,14 @@ class SalaryViewModel(application: Application) : AndroidViewModel(application) 
         "0 saved \u2022 bar = latest vs recent average"
     )
 
+    private val _scanStatus = MutableStateFlow<String?>(null)
+    /** Result text of the last manual "Scan SMS" tap. */
+    val scanStatus: StateFlow<String?> = _scanStatus
+
+    fun setScanStatus(message: String?) {
+        _scanStatus.value = message
+    }
+
     fun addFromText(text: String): PasteOutcome {
         return when (val result = SalaryParser.parseManual(text, System.currentTimeMillis())) {
             is ParseResult.Found ->
@@ -101,19 +114,39 @@ class SalaryViewModel(application: Application) : AndroidViewModel(application) 
 
     fun removeSender(name: String) = settings.removeSender(name)
 
+    /** Silent scan (app open/resume, sender added). Safe to call without SMS permission. */
     fun scanExistingInbox() {
+        viewModelScope.launch(Dispatchers.IO) { scanInbox() }
+    }
+
+    /** "Scan SMS" button: scans and reports how many were added / skipped as duplicates. */
+    fun scanNow() {
+        _scanStatus.value = "Scanning\u2026"
         viewModelScope.launch(Dispatchers.IO) {
-            val saved = settings.senders.value
-            val found = try {
-                SmsInboxReader.scanInbox(
-                    getApplication<Application>(),
-                    limit = if (saved.isEmpty()) 200 else 1000,
-                    senders = saved
-                )
-            } catch (e: SecurityException) {
-                emptyList()
+            val r = scanInbox()
+            val skipped = r.found - r.added
+            _scanStatus.value = when {
+                r.permissionDenied -> "SMS permission needed to scan"
+                r.found == 0 -> "No matching messages found. Add your sender in Settings to scan by name."
+                r.added == 0 -> "No new messages \u2022 $skipped already saved (duplicates skipped)"
+                else -> "Added ${r.added} new \u2022 $skipped duplicates skipped"
             }
-            if (found.isNotEmpty()) repository.addEntries(found)
+        }
+    }
+
+    private fun scanInbox(): ScanResult {
+        val typed = settings.senders.value
+        val known = SenderScanner.knownSenders(repository.entries.value)
+        return try {
+            val found = SmsInboxReader.scanInbox(
+                getApplication<Application>(),
+                limit = if (typed.isEmpty() && known.isEmpty()) 200 else 1000,
+                senders = typed,
+                knownSenders = known
+            )
+            ScanResult(found.size, repository.addEntries(found))
+        } catch (e: SecurityException) {
+            ScanResult(0, 0, permissionDenied = true)
         }
     }
 

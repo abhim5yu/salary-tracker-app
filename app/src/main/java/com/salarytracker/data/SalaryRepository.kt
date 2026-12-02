@@ -10,12 +10,21 @@ import org.json.JSONObject
 /**
  * Lightweight persistence via SharedPreferences + JSON (no extra DB dependency needed
  * for a single-list dataset).
+ *
+ * Duplicates are skipped when the timestamp+amount OR the message text already exists.
+ * Entries the user removes are remembered (by message text) so automatic scans never
+ * bring them back; pasting that message again on purpose does add it again.
  */
 class SalaryRepository(context: Context) {
 
     private val prefs = context.getSharedPreferences("salary_tracker_prefs", Context.MODE_PRIVATE)
     private val _entries = MutableStateFlow(loadEntries())
     val entries: StateFlow<List<SalaryEntry>> = _entries
+
+    private val removedKeys: MutableSet<String> =
+        java.util.Collections.synchronizedSet(loadRemoved().toMutableSet())
+
+    private fun keyOf(message: String): String = message.trim().hashCode().toString()
 
     fun addEntry(entry: SalaryEntry) {
         _entries.update { current ->
@@ -43,6 +52,7 @@ class SalaryRepository(context: Context) {
                 updated
             }
         }
+        if (added && removedKeys.remove(keyOf(entry.rawMessage))) persistRemoved()
         return added
     }
 
@@ -54,16 +64,34 @@ class SalaryRepository(context: Context) {
             persist(updated)
             updated
         }
+        if (removedKeys.add(keyOf(entry.rawMessage))) persistRemoved()
     }
 
-    fun addEntries(newEntries: List<SalaryEntry>) {
+    /** Adds scanned entries, skipping duplicates and removed ones. Returns how many were added. */
+    fun addEntries(newEntries: List<SalaryEntry>): Int {
+        var addedCount = 0
         _entries.update { current ->
-            val existingKeys = current.map { it.timestamp to it.amount }.toSet()
-            val merged = current + newEntries.filter { (it.timestamp to it.amount) !in existingKeys }
-            val sorted = merged.sortedByDescending { it.timestamp }
-            persist(sorted)
-            sorted
+            var merged = current
+            addedCount = 0
+            newEntries.forEach { e ->
+                val text = e.rawMessage.trim()
+                val exists = merged.any {
+                    (it.timestamp == e.timestamp && it.amount == e.amount) || it.rawMessage.trim() == text
+                }
+                if (!exists && keyOf(e.rawMessage) !in removedKeys) {
+                    merged = merged + e
+                    addedCount++
+                }
+            }
+            if (addedCount == 0) {
+                current
+            } else {
+                val sorted = merged.sortedByDescending { it.timestamp }
+                persist(sorted)
+                sorted
+            }
         }
+        return addedCount
     }
 
     private fun persist(list: List<SalaryEntry>) {
@@ -77,6 +105,22 @@ class SalaryRepository(context: Context) {
             array.put(obj)
         }
         prefs.edit().putString("entries", array.toString()).apply()
+    }
+
+    private fun persistRemoved() {
+        val array = JSONArray()
+        synchronized(removedKeys) { removedKeys.forEach { array.put(it) } }
+        prefs.edit().putString("removed", array.toString()).apply()
+    }
+
+    private fun loadRemoved(): List<String> {
+        val json = prefs.getString("removed", null) ?: return emptyList()
+        return try {
+            val array = JSONArray(json)
+            (0 until array.length()).map { array.getString(it) }
+        } catch (e: Exception) {
+            emptyList()
+        }
     }
 
     private fun loadEntries(): List<SalaryEntry> {
