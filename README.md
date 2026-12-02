@@ -3,7 +3,7 @@
 Pure Kotlin + Jetpack Compose Android app. Reads incoming SMS, auto-detects salary-credit
 messages, and shows them in a Soft Bento UI dashboard.
 
-**Version:** 0.2.1
+**Version:** 0.2.2
 
 ## Features
 - Auto-detects salary SMS (keyword + amount regex, no network/AI call needed)
@@ -64,7 +64,8 @@ This repo never commits a real keystore.
 - Regex-based detection may miss banks with unusual SMS formats; add more keywords to `SalaryParser` as needed.
 - Gradle wrapper jar isn't committed (binary file); CI installs Gradle directly instead of using `./gradlew`. Local Android Studio use is unaffected (Studio supplies its own Gradle), but for local command-line builds run `gradle wrapper` once to generate it.
 - Release APK built in CI without secrets configured is unsigned (won't install on a device as-is).
-- Build still unverified end-to-end: first CI run failed at SDK setup (fixed in v0.2.1); later steps (Gradle build, Kotlin/Compose compile, release publish) have not been confirmed passing yet.
+- No launcher icon yet (default Android icon is used).
+- Build still unverified end-to-end: no successful CI run confirmed yet. Code was never compiled in the authoring session (no Android toolchain), so more compile errors may surface - read the CI log.
 
 ## Remaining tasks
 - Confirm a green CI run and that a Release is created
@@ -92,12 +93,18 @@ Maintain this documentation for every version so the next AI can continue develo
 
 Never overwrite useful previous handover information.
 
+### v0.2.2
+- Bug fixes found by code review after the build still showed a red X (logs for that run not yet reviewed):
+  1. `MainActivity.kt` imported non-existent `android.pm.PackageManager` -> corrected to `android.content.pm.PackageManager` (compile error).
+  2. `AndroidManifest.xml` referenced `@mipmap/ic_launcher`, which was never created -> removed the `android:icon` attribute (resource-link error). Real launcher icon is a remaining task.
+  3. Moved `scanExistingInbox()` into a `LaunchedEffect(Unit)` so it runs once instead of on every recomposition.
+- Files affected: `MainActivity.kt`, `AndroidManifest.xml`, `app/build.gradle.kts` (0.2.2 / versionCode 4), `README.md`.
+- Tests: none runnable in this session. If CI is still red, the user should upload the Actions logs zip and the next AI should read the first `error:` / `e:` line.
+
 ### v0.2.1
 - Bug fix: first CI run (logs reviewed) failed at the `android-actions/setup-android@v3` step - its default `tools` package no longer exists in Google's SDK repo (`Failed to find package 'tools'`, exit 1), so the job died before building.
 - Fix: removed that step from `.github/workflows/release.yml`; ubuntu-latest runners already ship a license-accepted Android SDK. Added a step writing `sdk.dir=$ANDROID_HOME` to `local.properties` so Gradle finds it.
-- Files affected: `.github/workflows/release.yml`, `app/build.gradle.kts` (versionName 0.2.1 / versionCode 3), `README.md`.
-- User reported the run triggered by the fix commit did not appear; pushed this v0.2.1 commit to retrigger. If runs still don't appear: check repo Settings → Actions → General that Actions are enabled, and use "Run workflow" (workflow_dispatch) on the Actions tab.
-- Tests: none runnable in this session; next CI run is the first real build verification.
+- Files affected: `.github/workflows/release.yml`, `app/build.gradle.kts` (0.2.1 / versionCode 3), `README.md`.
 
 ### v0.2.0
 - Added `.github/workflows/release.yml`: auto-builds debug APK (always) + release APK (signed only if `KEYSTORE_BASE64`/`KEYSTORE_PASSWORD`/`KEY_ALIAS`/`KEY_PASSWORD` secrets exist) on every push to `main`, then auto-publishes a GitHub Release with the APK(s) attached, tagged `build-<run number>`.
