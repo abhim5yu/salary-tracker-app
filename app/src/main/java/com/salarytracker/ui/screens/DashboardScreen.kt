@@ -1,34 +1,54 @@
 package com.salarytracker.ui.screens
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.salarytracker.ui.PasteOutcome
 import com.salarytracker.ui.SalaryViewModel
 import com.salarytracker.ui.components.BentoCard
 import com.salarytracker.ui.components.HatchedProgress
+import com.salarytracker.ui.components.PillButton
 import com.salarytracker.ui.components.PillTabs
+import com.salarytracker.ui.theme.NeonLimeDim
+import java.text.NumberFormat
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -36,80 +56,127 @@ import java.util.Locale
 @Composable
 fun DashboardScreen(viewModel: SalaryViewModel = viewModel()) {
     val entries by viewModel.entries.collectAsState()
-    val monthTotal by viewModel.thisMonthTotal.collectAsState()
+    val total by viewModel.total.collectAsState()
     val progress by viewModel.progressVsAverage.collectAsState()
     var tabIndex by remember { mutableIntStateOf(0) }
+    var input by remember { mutableStateOf("") }
+    var message by remember { mutableStateOf<String?>(null) }
+    val clipboard = LocalClipboardManager.current
 
-    val visibleEntries = if (tabIndex == 0) entries.take(1).let { entries } else entries
+    // Count-up animation for the big total (Double-safe: animates a 0..1 fraction)
+    var fromTotal by remember { mutableStateOf(0.0) }
+    var toTotal by remember { mutableStateOf(0.0) }
+    val frac = remember { Animatable(1f) }
+    LaunchedEffect(total) {
+        fromTotal = fromTotal + (toTotal - fromTotal) * frac.value
+        toTotal = total
+        frac.snapTo(0f)
+        frac.animateTo(1f, tween(700))
+    }
+    val shownTotal = fromTotal + (toTotal - fromTotal) * frac.value
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(20.dp),
+    fun submit(text: String) {
+        val outcome = viewModel.addFromText(text)
+        message = when (outcome) {
+            is PasteOutcome.Added -> "Added " + formatRupees(outcome.amount)
+            PasteOutcome.Duplicate -> "Already added"
+            PasteOutcome.NoAmount -> "No amount found (needs Rs / INR / \u20B9 before the number)"
+            PasteOutcome.LooksLikeDebit -> "This looks like a debit, not a salary credit"
+        }
+        if (outcome is PasteOutcome.Added || outcome == PasteOutcome.Duplicate) input = ""
+    }
+
+    val visibleEntries = if (tabIndex == 0) entries.take(5) else entries
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(20.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        Text(
-            text = "Salary Tracker",
-            style = MaterialTheme.typography.headlineMedium,
-            color = MaterialTheme.colorScheme.onBackground
-        )
-
-        BentoCard(modifier = Modifier.fillMaxWidth()) {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(
-                    "This month",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.secondary
-                )
-                Text(
-                    text = formatRupees(monthTotal),
-                    style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold),
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-                HatchedProgress(progress = progress)
-                Text(
-                    "vs. recent average",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.secondary
-                )
+        // ---- Hero: big total on top ----
+        item {
+            BentoCard(modifier = Modifier.fillMaxWidth()) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        "Total salary",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.secondary
+                    )
+                    Text(
+                        text = formatRupees(shownTotal),
+                        fontSize = 48.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1
+                    )
+                    HatchedProgress(progress = progress)
+                    Text(
+                        "${entries.size} saved \u2022 bar = latest vs recent average",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.secondary
+                    )
+                }
             }
         }
 
-        PillTabs(
-            options = listOf("Latest", "All history"),
-            selectedIndex = tabIndex,
-            onSelected = { tabIndex = it }
-        )
-
-        LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            items(if (tabIndex == 0) visibleEntries.take(5) else visibleEntries, key = { it.timestamp }) { entry ->
-                AnimatedVisibility(
-                    visible = true,
-                    enter = fadeIn(tween(300)) + expandVertically(tween(300)),
-                    exit = fadeOut(tween(200)) + shrinkVertically(tween(200))
-                ) {
-                    BentoCard(modifier = Modifier.fillMaxWidth()) {
-                        Column {
+        // ---- Paste card ----
+        item {
+            BentoCard(modifier = Modifier.fillMaxWidth()) {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text(
+                        "Paste salary SMS",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(20.dp))
+                            .background(MaterialTheme.colorScheme.secondary.copy(alpha = 0.08f))
+                            .padding(14.dp)
+                    ) {
+                        if (input.isEmpty()) {
                             Text(
-                                formatRupees(entry.amount),
-                                style = MaterialTheme.typography.titleMedium,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                            Text(
-                                text = "${entry.sender} • ${formatDate(entry.timestamp)}",
+                                "Paste the message here\u2026",
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.secondary
+                                color = MaterialTheme.colorScheme.secondary.copy(alpha = 0.6f)
                             )
                         }
+                        BasicTextField(
+                            value = input,
+                            onValueChange = { input = it; message = null },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 64.dp),
+                            textStyle = MaterialTheme.typography.bodyMedium.copy(
+                                color = MaterialTheme.colorScheme.onSurface
+                            ),
+                            cursorBrush = SolidColor(NeonLimeDim)
+                        )
                     }
-                }
-            }
-
-            if (visibleEntries.isEmpty()) {
-                item {
-                    BentoCard(modifier = Modifier.fillMaxWidth()) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        PillButton(
+                            text = "Paste & add",
+                            onClick = {
+                                val clip = clipboard.getText()?.text
+                                if (clip.isNullOrBlank()) message = "Clipboard is empty" else submit(clip)
+                            }
+                        )
+                        PillButton(
+                            text = "Add typed",
+                            filled = false,
+                            onClick = {
+                                if (input.isBlank()) message = "Type or paste a message first" else submit(input)
+                            }
+                        )
+                    }
+                    AnimatedVisibility(
+                        visible = message != null,
+                        enter = fadeIn(tween(250)) + expandVertically(tween(250)),
+                        exit = fadeOut(tween(200)) + shrinkVertically(tween(200))
+                    ) {
                         Text(
-                            "No salary SMS detected yet. Once a credit SMS arrives, it'll show up here automatically.",
+                            text = message ?: "",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.secondary
                         )
@@ -117,14 +184,81 @@ fun DashboardScreen(viewModel: SalaryViewModel = viewModel()) {
                 }
             }
         }
+
+        item {
+            PillTabs(
+                options = listOf("Latest", "All history"),
+                selectedIndex = tabIndex,
+                onSelected = { tabIndex = it }
+            )
+        }
+
+        items(visibleEntries, key = { "${it.timestamp}-${it.amount}-${it.rawMessage.hashCode()}" }) { entry ->
+            AnimatedVisibility(
+                visible = true,
+                enter = fadeIn(tween(300)) + expandVertically(tween(300)),
+                exit = fadeOut(tween(200)) + shrinkVertically(tween(200))
+            ) {
+                BentoCard(modifier = Modifier.fillMaxWidth()) {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                formatRupees(entry.amount),
+                                style = MaterialTheme.typography.titleMedium,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                "Remove",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.secondary,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(50))
+                                    .clickable { viewModel.remove(entry) }
+                                    .padding(horizontal = 8.dp, vertical = 2.dp)
+                            )
+                        }
+                        Text(
+                            text = formatDate(entry.timestamp),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.secondary
+                        )
+                        Text(
+                            text = entry.rawMessage,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.secondary.copy(alpha = 0.7f),
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
+        }
+
+        if (entries.isEmpty()) {
+            item {
+                BentoCard(modifier = Modifier.fillMaxWidth()) {
+                    Text(
+                        "Nothing saved yet. Copy your salary SMS and tap \"Paste & add\".",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.secondary
+                    )
+                }
+            }
+        }
     }
 }
 
 private fun formatRupees(amount: Double): String {
-    return "\u20B9" + String.format(Locale.getDefault(), "%,.0f", amount)
+    val nf = NumberFormat.getNumberInstance(Locale("en", "IN"))
+    nf.maximumFractionDigits = 2
+    nf.minimumFractionDigits = 0
+    return "\u20B9" + nf.format(amount)
 }
 
 private fun formatDate(timestamp: Long): String {
-    val sdf = SimpleDateFormat("dd MMM, hh:mm a", Locale.getDefault())
+    val sdf = SimpleDateFormat("dd MMM yyyy, hh:mm a", Locale.getDefault())
     return sdf.format(Date(timestamp))
 }

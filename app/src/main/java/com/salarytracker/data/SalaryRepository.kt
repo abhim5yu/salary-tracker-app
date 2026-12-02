@@ -29,6 +29,33 @@ class SalaryRepository(context: Context) {
         }
     }
 
+    /** Returns false if the exact same message text was already saved. */
+    fun addManual(entry: SalaryEntry): Boolean {
+        var added = false
+        _entries.update { current ->
+            if (current.any { it.rawMessage.trim() == entry.rawMessage.trim() }) {
+                added = false
+                current
+            } else {
+                added = true
+                val updated = (current + entry).sortedByDescending { it.timestamp }
+                persist(updated)
+                updated
+            }
+        }
+        return added
+    }
+
+    fun remove(entry: SalaryEntry) {
+        _entries.update { current ->
+            val updated = current.filterNot {
+                it.timestamp == entry.timestamp && it.amount == entry.amount && it.rawMessage == entry.rawMessage
+            }
+            persist(updated)
+            updated
+        }
+    }
+
     fun addEntries(newEntries: List<SalaryEntry>) {
         _entries.update { current ->
             val existingKeys = current.map { it.timestamp to it.amount }.toSet()
