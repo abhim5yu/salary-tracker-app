@@ -3,13 +3,13 @@
 Pure Kotlin + Jetpack Compose Android app. Copy-paste a salary SMS (or import credit SMS from a sender, or type a payout in),
 the app saves it and shows the running total in big text at the top. Soft Bento UI.
 
-**Version:** 0.10.2 (mockup build in progress: group 1 of 3 done, see "Mockup roadmap")
+**Version:** 0.10.3 (mockup build in progress: group 1 of 3 done, see "Mockup roadmap")
 
 ## Features
 - **Home**: header ("Total salary" + Settings pill), big animated total with "Cumulative salary (All-time)", hatched progress bar, caption "Dec payout: ₹L of ₹Gross (N%)" (latest payout vs the monthly gross the USER typed in Settings; month = month of the latest entry) and a lime line "Deductions: ₹(gross - latest) (₹X itemized)" (X = deductions typed on that payout, else the Settings deductions total). Before a breakup exists the caption says "Add your salary breakup in Settings". Latest / All history pill tabs, entry cards, and a floating **Add salary** pill button (bottom right).
 - **Hero total animation** (`StableAmountText.kt`): counts up whole rupees only (no flickering decimals), every digit sits in a fixed-width cell (no sideways jitter), starts from the current value (no re-count when returning to Home), settles on the exact amount; font drops from 54sp to 44sp above 11 characters (keeps lakh-sized totals on one line).
 - **Add Salary sheet** (`AddSalarySheet.kt`, custom bottom sheet over a scrim, not Material ModalBottomSheet): (1) **Paste & add from clipboard** (lime card; one tap reads clipboard, saves, closes), (2) **Import by SMS sender** (sender chips + Add sender field; tapping a chip closes the sheet and opens the import screen, which fetches immediately), (3) **Enter manually** (amount received, source, date dd/MM/yyyy defaulting to today, itemized deductions list with name + amount; Save/Back).
-- **Import by sender**: sender chips = names the user typed (`SenderRepository`) + the **payer name learned from the salary messages already saved** (`SalaryParser.details(raw).payer`, e.g. "DKH MOTORS LLP" from "... by Sender DKH MOTORS LLP, IFSC ..."); merged and de-duplicated in `SalaryViewModel.senders`. So after one pasted/imported salary SMS the chip appears by itself. Tapping a chip opens the import screen, which scans the SMS inbox (newest 3000) for **credit** messages whose body or address CONTAINS that text (case-insensitive, whitespace-normalized). New messages are listed first: tap a card / its amount to import, or **Add all (N)** (nothing is added without a tap). Messages already saved are NOT hidden: they appear below under "Already saved (N) - nothing missed" with a check mark and "Saved" label (not tappable). "Remove sender" only appears for typed names (learned names come back from saved data). If the inbox cannot be read, the screen shows the error (exception name + message) instead of "no messages". Needs READ_SMS (asked inside the import screen). Dates here are the real SMS received time.
+- **Import by sender**: sender chips = names the user typed (`SenderRepository`) + the **payer name learned from the salary messages already saved** (`SalaryParser.details(raw).payer`, e.g. "DKH MOTORS LLP" from "... by Sender DKH MOTORS LLP, IFSC ..."); merged and de-duplicated in `SalaryViewModel.senders`. So after one pasted/imported salary SMS the chip appears by itself. Tapping a chip opens the import screen, which scans the SMS inbox (newest 3000) for **credit** messages whose body or address CONTAINS that text (case-insensitive, whitespace-normalized). New messages are listed first: tap a card / its amount to import, or **Add all (N)** (nothing is added without a tap). Messages already saved are NOT hidden: they appear below under "Already saved (N) - nothing missed" with a check mark and "Saved" label (not tappable). "Remove sender" only appears for typed names (learned names come back from saved data). **If nothing mentions the name**, the screen says how many inbox messages it read ("Checked N messages...", or "The app sees 0 messages..." when the inbox looks empty) and lists up to 30 **other credit messages** from any sender (tap an amount to add). If the inbox cannot be read, the screen shows the error (exception name + message). Needs READ_SMS (asked inside the import screen). Dates here are the real SMS received time.
 - **No duplicates**: identity = `SalaryParser.dedupKey` = UTR / RRN / "Ref No" if present, else normalized text. Duplicates within the SMS list are collapsed.
 - **Entry cards**: arrow icon, amount, **source** (payer parsed from the SMS, else the saved sender/source), received date, "Deductions -₹X" if typed, message snippet. **Tap the card to expand / collapse the full message.** The ⋮ menu holds **Remove** (no more Remove button on the card, to avoid accidental deletes).
 - **Received date/time**: SMS imported by sender uses the SMS provider time (date + time). Pasted SMS uses the date written inside the text (`SalaryParser.messageTime`: dd/MM/yyyy, dd-MM-yy, 01-Dec-2026, 1 Dec 2026, plus a time such as 11:53 / 11:53 am if present); if the text has no time only the date is shown (a timestamp at exactly local midnight = "date only", see `formatDate`). Manual entries: typed date; a past date is stored at midnight (date only), today's date uses the current time. Entries pasted before 0.10.1 (sender "Pasted") get their timestamp corrected from the SMS date when the app loads (timestamp only; nothing deleted).
@@ -21,7 +21,7 @@ the app saves it and shows the running total in big text at the top. Soft Bento 
 - **Auto build + auto release** via GitHub Actions on every push to `main`; releases numbered 1, 2, 3...
 
 ## Mockup roadmap (user supplied 2 mockup images; user chose "everything incl. cloud sync")
-Group 1 (DONE in 0.10.0, polished in 0.10.1 / 0.10.2, unverified): Add Salary sheet, floating button, source on cards, "Dec payout" + "Deductions (itemized)" lines, per-payout deductions stored on `SalaryEntry`.
+Group 1 (DONE in 0.10.0, polished in 0.10.1 - 0.10.3, unverified): Add Salary sheet, floating button, source on cards, "Dec payout" + "Deductions (itemized)" lines, per-payout deductions stored on `SalaryEntry`.
 Group 2 (NEXT): **Earnings & Deductions screen** (new Route, opened from Home): Gross vs Net for the latest month, Deductions Breakdown bar chart (+ legend rows of itemized deductions), Monthly Income Trend (bars + line, last months). Draw charts with Compose Canvas (no chart dependency).
 Group 3: **Savings goal** (ring with % and "Saved ₹X / ₹Y for <name>", user-entered), **Income Sources (YTD) pie** from entry source names, deductions timeline (date, name, amount).
 Group 4: **Cloud sync / encryption** - needs a user decision (backend choice and account setup), see Known issues. Do NOT start without it.
@@ -58,9 +58,9 @@ app/src/main/java/com/salarytracker/
 │   ├── SenderRepository.kt  # user-typed sender names (SharedPreferences JSON)
 │   ├── SalaryBreakup.kt     # BreakupItem, Breakup, BreakupRepository (user-typed breakup)
 │   ├── SmsReceiver.kt       # live BroadcastReceiver (optional path, strict rules)
-│   └── SmsInboxReader.kt    # scanInbox (strict, silent) + scanForSenders/scanForSender (lenient, for import; throws on read errors)
+│   └── SmsInboxReader.kt    # scanInbox (strict, silent) + scanReport -> ScanReport(matches, otherCredits, scanned) for import (throws on read errors)
 └── ui/
-    ├── SalaryViewModel.kt   # entries, total, breakup, senders (typed + learned), manualSenders, candidates, scanError, addFromText, addManualEntry
+    ├── SalaryViewModel.kt   # entries, total, breakup, senders (typed + learned), manualSenders, candidates, otherCredits, scanInfo, scanError, addFromText, addManualEntry
     ├── Format.kt            # formatRupees (en-IN grouping), formatDate (date only at midnight)
     ├── theme/               # Color.kt, Theme.kt (outline = card border), Type.kt
     ├── components/          # BentoCard, HatchedProgress, PillTabs, PillButton, ScreenHeader, StableAmountText
@@ -93,7 +93,7 @@ No private keystore is ever committed (the shared debug key is intentionally pub
 ## Known issues
 - Amounts without a Rs/INR/₹ marker are not detected.
 - Sender match is plain "contains" text (a very short name like "DK" will match unrelated messages; credits only).
-- Import by sender found NOTHING on the user's phone in 0.10.1 (screenshot: "No credit messages found that mention DKH MOTORS LLP") even though two salaries were saved. Saved entries cannot be the cause (saved messages would be listed under "Already saved"). Prime suspect fixed in 0.10.2: the inbox query put `LIMIT 3000` in the sort order, which Android 11+ can reject for apps (IllegalArgumentException) and the old code swallowed every exception and showed an empty list. Other possible causes that no code change can fix: the salary SMS are not in this phone's SMS provider (pasted from another device, WhatsApp, or RCS chat in Google Messages), or the SMS permission is restricted. 0.10.2 now shows the real error text, so the next screenshot will tell which one it is. Not yet confirmed on device.
+- **Import by sender still found nothing on the user's phone after 0.10.2** (user report, no screenshot). Cause NOT yet known. Candidates: (a) the salary SMS are not in this phone's SMS provider (pasted from another device, or the SMS app keeps them privately, e.g. an RCS chat or a vendor "service messages" / notifications folder); (b) SMS permission restricted for sideloaded apps (Android 13+ "Allow restricted settings"); (c) the real inbox text does not contain the payer name. 0.10.3 adds diagnostics that separate these cases: the import screen prints "Checked N messages" / "The app sees 0 messages" / an exception message, and lists other credit messages so the user can still import by hand. NEXT STEP for the next AI: ask the user for a screenshot of the import screen on 0.10.3 and act on what it says (0 messages -> permission / SMS app; N messages but no match -> look at the "Other credit messages" list to see how the real SMS is worded and adjust matching, e.g. match on the account number or the NEFT UTR instead of the payer name).
 - A pasted SMS that has a date but no time shows the date only (the time is unknown). Import by sender instead to get the exact SMS time.
 - A real salary timestamp at exactly 00:00:00.000 would display as date only (practically never happens).
 - Breakup items can only be added or removed, not edited in place (remove and re-add). Same for deductions in the manual entry form.
@@ -104,10 +104,10 @@ No private keystore is ever committed (the shared debug key is intentionally pub
 - Gradle wrapper jar isn't committed; CI installs Gradle directly.
 - Release APK never run on device; R8 minify could break something.
 - Release numbering counts existing releases; deleting a release can cause a tag collision.
-- The authoring AI has no Android toolchain: code is verified only through the user's CI logs and screenshots. v0.7.0 and earlier built and installed on the user's phone; 0.10.1 built and ran (user screenshot of the import screen); 0.10.2 is not yet confirmed.
+- The authoring AI has no Android toolchain: code is verified only through the user's CI logs and screenshots. v0.7.0 and earlier built and installed on the user's phone; 0.10.2 built and ran; 0.10.3 is not yet confirmed.
 
 ## Remaining tasks
-- Confirm 0.10.2 builds (CI) and the import screen now lists the salary SMS (or shows a readable error)
+- Confirm 0.10.3 builds (CI) and get the user's screenshot of the import screen (see Known issues)
 - Mockup groups 2, 3, 4 (see Mockup roadmap)
 - Optional: true one-tap auto-add of new salary SMS (currently the user taps Add all), edit breakup items / entries in place, remove silent auto-scan/receiver, export/share history
 
@@ -131,13 +131,20 @@ Maintain this documentation for every version so the next AI can continue develo
 
 Never overwrite useful previous handover information.
 
+### v0.10.3 (import still empty: diagnostics + manual fallback)
+User report: after 0.10.2 the import screen still did not show the SMS messages. No error text or screenshot was provided, so the cause is unknown.
+- Implemented: `SmsInboxReader.scanReport()` returns `ScanReport(matches, otherCredits, scanned)` (replaces `scanForSenders` / `scanForSender`; `scanInbox` unchanged). `SalaryViewModel.loadCandidates` fills `candidates`, `otherCredits` (up to 30 credit messages from any sender) and `scanInfo` ("Checked N messages in this phone's SMS inbox." or a 0-messages explanation). `ImportScreen` shows `scanInfo` in the "No credit message mentions ..." card and, when nothing matched, a list "Other credit messages in your inbox" whose cards import with one tap.
+- Decision: do not guess further at the root cause without data; ship diagnostics plus a path that works whatever the cause (user can pick the real salary SMS by hand).
+- Files affected: data/SmsInboxReader.kt, ui/SalaryViewModel.kt, ui/screens/ImportScreen.kt, app/build.gradle.kts (0.10.3 / versionCode 17), README.md.
+- Tests: none run (no Android toolchain). CI compile result pending.
+
 ### v0.10.2 (import by sender fix)
 User feedback (screenshot of the import screen saying "No credit messages found that mention "DKH MOTORS LLP""): (1) make "Import by SMS sender" learn the sender from the salary messages already saved and auto fetch; (2) asked why it finds nothing when two salaries are already added.
-- Answer to (2): the two saved salaries are not the reason. The scan returned an empty list. Likely cause: `SmsInboxReader` passed `ORDER BY date DESC LIMIT 3000` as the sort order, which Android 11+ can reject, and `SalaryViewModel.loadCandidates` swallowed all exceptions into an empty list. Fixed: no LIMIT (the loop stops after `scanLimit` rows), `scanForSenders` throws if the cursor is null or the query fails, the ViewModel stores the message in `scanError`, `ImportScreen` shows "Could not read your messages (ExceptionName: message)". The silent start-up scan (`scanInbox`) got the same LIMIT fix and a try/catch.
+- Answer to (2): the two saved salaries are not the reason. The scan returned an empty list. Likely cause: `SmsInboxReader` passed `ORDER BY date DESC LIMIT 3000` as the sort order, which Android 11+ can reject, and `SalaryViewModel.loadCandidates` swallowed all exceptions into an empty list. Fixed: no LIMIT (the loop stops after `scanLimit` rows), the scan throws if the cursor is null or the query fails, the ViewModel stores the message in `scanError`, `ImportScreen` shows "Could not read your messages (ExceptionName: message)". The silent start-up scan (`scanInbox`) got the same LIMIT fix and a try/catch.
 - Implemented (1): `SalaryViewModel.senders` = typed senders + payer names parsed from saved messages (`SalaryParser.details(raw).payer`), de-duplicated case/whitespace-insensitively; `manualSenders` = only the typed ones. `ImportScreen` shows "Remove sender" only for typed names. The Add Salary sheet needed no change (it already renders `viewModel.senders`).
 - Decisions: kept the tap-to-import / Add all confirmation (the user earlier rejected wrong auto-detected senders in 0.8.0); learned names come only from the user's own saved messages, not from guessing in the inbox. Did not use the SMS address (e.g. "CP-CANBNK") as a needle: it would match every credit alert from that bank.
 - Files affected: data/SmsInboxReader.kt, ui/SalaryViewModel.kt, ui/screens/ImportScreen.kt, app/build.gradle.kts (0.10.2 / versionCode 16), README.md.
-- Tests: none run (no Android toolchain). If the import screen still shows nothing, read the new error text, or the salary SMS are not in this phone's inbox.
+- Tests: none run (no Android toolchain).
 
 ### v0.10.1 (fixes after user tested 0.10.0)
 User feedback (screenshots of Home + Add Salary sheet) and what was done:
