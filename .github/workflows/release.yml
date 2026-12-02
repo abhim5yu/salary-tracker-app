@@ -22,9 +22,8 @@ jobs:
           java-version: '17'
 
       # ubuntu-latest runners already ship a pre-installed, license-accepted
-      # Android SDK (platforms, build-tools, platform-tools) - no setup-android
-      # action needed. (android-actions/setup-android@v3's default 'tools'
-      # package no longer exists in Google's repo and fails the job.)
+      # Android SDK - no setup-android action needed. (android-actions/setup-android@v3's
+      # default 'tools' package no longer exists and fails the job.)
       - name: Point Gradle at the preinstalled Android SDK
         run: echo "sdk.dir=$ANDROID_HOME" > local.properties
 
@@ -53,15 +52,21 @@ jobs:
         run: gradle assembleRelease
         continue-on-error: true
 
-      - name: Compute build tag
+      # Sequential numbering 1, 2, 3...: existing release count + 1
+      # (github.run_number would skip numbers whenever a run fails).
+      - name: Compute release number
         id: tag
-        run: echo "tag=build-${{ github.run_number }}" >> "$GITHUB_OUTPUT"
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          COUNT=$(gh release list --repo "$GITHUB_REPOSITORY" --limit 1000 | wc -l)
+          echo "tag=$((COUNT + 1))" >> "$GITHUB_OUTPUT"
 
       - name: Create GitHub Release with APK(s)
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.tag.outputs.tag }}
-          name: Build #${{ github.run_number }}
+          name: Release ${{ steps.tag.outputs.tag }}
           generate_release_notes: true
           files: |
             app/build/outputs/apk/debug/*.apk

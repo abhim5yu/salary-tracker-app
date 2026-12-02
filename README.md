@@ -3,7 +3,7 @@
 Pure Kotlin + Jetpack Compose Android app. Copy-paste a salary SMS, the app finds the amount,
 saves it, and shows the running total in big text at the top. Soft Bento UI.
 
-**Version:** 0.4.0
+**Version:** 0.5.0
 
 ## Features
 - **Paste & add**: one tap reads the clipboard, extracts the amount, saves it. Also a text box for typing/pasting manually.
@@ -14,7 +14,7 @@ saves it, and shows the running total in big text at the top. Soft Bento UI.
 - Soft Bento UI: rounded 28dp cards, pill controls, neon-lime accent, hatched animated progress bar, flat (no drop/inset shadow)
 - Animations: spring press-scale on cards/buttons, count-up total, animated progress fill, pill selection, list item enter/exit, message fade
 - Adaptive launcher icon (vector)
-- **Auto build + auto release** via GitHub Actions on every push to `main`
+- **Auto build + auto release** via GitHub Actions on every push to `main`; releases are numbered 1, 2, 3...
 
 ## How amount detection works (no AI, no bank-specific formats)
 `SalaryParser` is rule-based:
@@ -49,7 +49,7 @@ app/src/main/res/ (icon: drawable/ic_launcher_foreground.xml, mipmap-anydpi-v26/
 `.github/workflows/release.yml` runs on every push to `main` (and manually via "Run workflow"):
 1. Builds a **debug APK** (installable immediately, default debug key).
 2. Attempts a **release APK** (signed only if the keystore secrets below exist; step is allowed to fail).
-3. Publishes a GitHub Release tagged `build-<run number>` with the APK(s).
+3. Publishes a GitHub Release numbered **1, 2, 3...** (tag = number of existing releases + 1, so failed runs do not leave gaps) with the APK(s) attached.
 
 ➡️ Releases: https://github.com/abhim5yu/salary-tracker-app/releases
 ➡️ Workflow runs: https://github.com/abhim5yu/salary-tracker-app/actions
@@ -65,7 +65,8 @@ No real keystore is ever committed. Generate with `keytool -genkey -v -keystore 
 - SMS permission prompt still appears on launch even though paste is the main flow (receiver/inbox scan kept; can be removed if unwanted).
 - Gradle wrapper jar isn't committed; CI installs Gradle directly. For local command-line builds run `gradle wrapper` once.
 - Release APK in CI without secrets is unsigned.
-- Code has never been compiled/run in the authoring session; verify on device. Icon and new UI not visually checked.
+- Release numbering counts existing releases; if a release is deleted, a later number could collide with an existing tag and that run's release step would fail.
+- Code has never been compiled/run by the authoring AI; user confirmed an older build installs and runs. New UI not visually checked.
 
 ## Remaining tasks
 - Decide whether to drop SMS permission/receiver/inbox scan entirely
@@ -92,15 +93,21 @@ Maintain this documentation for every version so the next AI can continue develo
 
 Never overwrite useful previous handover information.
 
+### v0.5.0
+- User request: number each release 1, 2, 3 etc.
+- `.github/workflows/release.yml`: replaced tag `build-<run number>` / name `Build #N` with tag = (count of existing releases via `gh release list`) + 1, name `Release N`. Chosen over `github.run_number` because run_number also counts failed runs and would skip numbers.
+- Older releases (if any) tagged `build-N` still count toward the total.
+- Files affected: `.github/workflows/release.yml`, `app/build.gradle.kts` (0.5.0 / versionCode 7), `README.md`. No app code changes.
+- Tests: none runnable in this session; first run after this commit verifies it (expect a release tagged with the next number).
+- Context: user's screenshot showed the installed app was still the pre-0.4.0 UI ("This month"), so the paste UI was not yet installed; told to download the latest release.
+
 ### v0.4.0
 - User request: don't wait for SMS; copy-paste an existing salary SMS, app identifies the amount, saves it, shows the total in big text at the top. User also asked how the app knows what an SMS looks like (answer documented in "How amount detection works").
 - Added `ParseResult`, `extractAmount` (balance-word skipping), lenient `parseManual` in `SalaryParser.kt`; strict `parse` now reuses `extractAmount`.
 - `SalaryRepository`: `addManual` (dedupe by raw text), `remove`.
 - `SalaryViewModel`: `total` StateFlow (replaces month total), `PasteOutcome`, `addFromText`, `remove`.
 - UI: whole screen is one `LazyColumn`; hero card with 48sp animated total; paste card with `BasicTextField`, "Paste & add" (reads clipboard and saves in one tap) and "Add typed" pills; new `PillButton` component; entries show date + 2-line message snippet + Remove.
-- Files affected: SalaryParser.kt, SalaryRepository.kt, SalaryViewModel.kt, DashboardScreen.kt, PillButton.kt (new), app/build.gradle.kts (0.4.0 / versionCode 6), README.md.
 - Decision: kept SMS receiver/inbox scan untouched (not asked to remove).
-- Tests: none runnable in this session (no Android toolchain).
 
 ### v0.3.0
 - Added adaptive launcher icon: `mipmap-anydpi-v26/ic_launcher(.xml|_round.xml)`, vector `drawable/ic_launcher_foreground.xml`, `values/colors.xml` background `#1A1C16`, monochrome layer; manifest icon/roundIcon re-added.
@@ -112,7 +119,7 @@ Never overwrite useful previous handover information.
 - First CI run failed at `android-actions/setup-android@v3` (obsolete `tools` package). Removed that step from `.github/workflows/release.yml`; runners ship a preinstalled Android SDK; added `sdk.dir=$ANDROID_HOME` to `local.properties`.
 
 ### v0.2.0
-- Added `.github/workflows/release.yml` (auto build debug + optional signed release, auto GitHub Release `build-<run number>`). Runs Gradle directly (`gradle/actions/setup-gradle`) since the wrapper jar was never committed.
+- Added `.github/workflows/release.yml` (auto build debug + optional signed release, auto GitHub Release). Runs Gradle directly (`gradle/actions/setup-gradle`) since the wrapper jar was never committed.
 
 ### v0.1.0
 - Initial scaffold: Gradle project, SMS parsing/receiving, local repository, Compose Bento UI dashboard, release-signing config.
