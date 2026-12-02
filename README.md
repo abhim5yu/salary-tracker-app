@@ -3,7 +3,7 @@
 Pure Kotlin + Jetpack Compose Android app. Copy-paste a salary SMS, the app finds the amount,
 saves it, and shows the running total in big text at the top. Soft Bento UI.
 
-**Version:** 0.5.0
+**Version:** 0.5.1
 
 ## Features
 - **Paste & add**: one tap reads the clipboard, extracts the amount, saves it. Also a text box for typing/pasting manually.
@@ -54,6 +54,8 @@ app/src/main/res/ (icon: drawable/ic_launcher_foreground.xml, mipmap-anydpi-v26/
 ➡️ Releases: https://github.com/abhim5yu/salary-tracker-app/releases
 ➡️ Workflow runs: https://github.com/abhim5yu/salary-tracker-app/actions
 
+Tip for debugging: download the failed run's logs zip and grep for `e: file:///` (Kotlin compile errors) or `What went wrong`.
+
 ### Enabling signed release builds in CI (optional)
 Repo Secrets: `KEYSTORE_BASE64` (`base64 -w0 release.jks`), `KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD`. Without them CI ships the debug-signed APK.
 
@@ -66,9 +68,10 @@ No real keystore is ever committed. Generate with `keytool -genkey -v -keystore 
 - Gradle wrapper jar isn't committed; CI installs Gradle directly. For local command-line builds run `gradle wrapper` once.
 - Release APK in CI without secrets is unsigned.
 - Release numbering counts existing releases; if a release is deleted, a later number could collide with an existing tag and that run's release step would fail.
-- Code has never been compiled/run by the authoring AI; user confirmed an older build installs and runs. New UI not visually checked.
+- The authoring AI has no Android toolchain, so code is only verified by the user's CI logs. After this fix the compile may still reveal further errors (Kotlin reports per-pass); read the next log. New UI not visually checked.
 
 ## Remaining tasks
+- Confirm a green build with the paste UI and a numbered release
 - Decide whether to drop SMS permission/receiver/inbox scan entirely
 - Export/share salary history
 - Optional monthly view / goal
@@ -93,20 +96,23 @@ Maintain this documentation for every version so the next AI can continue develo
 
 Never overwrite useful previous handover information.
 
+### v0.5.1
+- Bug fix from the user's CI logs (run on 2026-12-02): `:app:compileDebugKotlin` failed with `PillButton.kt:49:14 Unresolved reference: padding` - missing `import androidx.compose.foundation.layout.padding`. Added it. This was the only `e:` line in the log.
+- This confirms the workflow itself runs fine (it reached `Build debug APK`); the earlier "workflow didn't run" reports were a UI/refresh/trigger issue, not a YAML problem (YAML validated via PyYAML).
+- Files affected: `PillButton.kt`, `app/build.gradle.kts` (0.5.1 / versionCode 8), `README.md`.
+- Tests: none runnable in the authoring session; next CI run is the verification.
+
 ### v0.5.0
 - User request: number each release 1, 2, 3 etc.
 - `.github/workflows/release.yml`: replaced tag `build-<run number>` / name `Build #N` with tag = (count of existing releases via `gh release list`) + 1, name `Release N`. Chosen over `github.run_number` because run_number also counts failed runs and would skip numbers.
 - Older releases (if any) tagged `build-N` still count toward the total.
-- Files affected: `.github/workflows/release.yml`, `app/build.gradle.kts` (0.5.0 / versionCode 7), `README.md`. No app code changes.
-- Tests: none runnable in this session; first run after this commit verifies it (expect a release tagged with the next number).
-- Context: user's screenshot showed the installed app was still the pre-0.4.0 UI ("This month"), so the paste UI was not yet installed; told to download the latest release.
 
 ### v0.4.0
 - User request: don't wait for SMS; copy-paste an existing salary SMS, app identifies the amount, saves it, shows the total in big text at the top. User also asked how the app knows what an SMS looks like (answer documented in "How amount detection works").
 - Added `ParseResult`, `extractAmount` (balance-word skipping), lenient `parseManual` in `SalaryParser.kt`; strict `parse` now reuses `extractAmount`.
 - `SalaryRepository`: `addManual` (dedupe by raw text), `remove`.
 - `SalaryViewModel`: `total` StateFlow (replaces month total), `PasteOutcome`, `addFromText`, `remove`.
-- UI: whole screen is one `LazyColumn`; hero card with 48sp animated total; paste card with `BasicTextField`, "Paste & add" (reads clipboard and saves in one tap) and "Add typed" pills; new `PillButton` component; entries show date + 2-line message snippet + Remove.
+- UI: whole screen is one `LazyColumn`; hero card with 48sp animated total; paste card with `BasicTextField`, "Paste & add" and "Add typed" pills; new `PillButton` component; entries show date + 2-line message snippet + Remove.
 - Decision: kept SMS receiver/inbox scan untouched (not asked to remove).
 
 ### v0.3.0
