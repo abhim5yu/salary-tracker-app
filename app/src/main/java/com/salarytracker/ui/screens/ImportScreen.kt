@@ -53,10 +53,11 @@ import com.salarytracker.ui.formatRupees
 import com.salarytracker.ui.theme.NeonLime
 
 /**
- * Shows the credit SMS that mention [sender] (a name the user typed in). New messages come first:
- * tap a card (the amount) to import it. Messages already in the app are NOT hidden: they are listed
- * below under "Already saved" with a check mark, so the user can see nothing is missing.
+ * Shows the credit SMS that mention [sender] (a typed name, or a payer name learned from the salary
+ * messages already saved). New messages come first: tap a card (the amount) to import it. Messages
+ * already in the app are NOT hidden: they are listed below under "Already saved" with a check mark.
  * Duplicate messages (same UTR/text) are collapsed, so nothing is shown or imported twice.
+ * If the inbox cannot be read, the reason is shown instead of "no messages".
  */
 @Composable
 fun ImportScreen(
@@ -67,6 +68,8 @@ fun ImportScreen(
     val context = LocalContext.current
     val entries by viewModel.entries.collectAsState()
     val candidates by viewModel.candidates.collectAsState()
+    val scanError by viewModel.scanError.collectAsState()
+    val manualSenders by viewModel.manualSenders.collectAsState()
     var message by remember { mutableStateOf<String?>(null) }
 
     var hasPermission by remember {
@@ -93,6 +96,7 @@ fun ImportScreen(
     val savedKeys = entries.map { SalaryParser.dedupKey(it.rawMessage) }.toSet()
     val visible = list?.filter { SalaryParser.dedupKey(it.rawMessage) !in savedKeys }
     val saved = list?.filter { SalaryParser.dedupKey(it.rawMessage) in savedKeys }
+    val isManualSender = manualSenders.any { it.equals(sender, ignoreCase = true) }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -161,14 +165,24 @@ fun ImportScreen(
                 }
             }
         } else {
-            if (visible.isEmpty()) {
+            if (scanError != null) {
+                item {
+                    BentoCard(modifier = Modifier.fillMaxWidth()) {
+                        Text(
+                            text = "Could not read your messages (" + scanError.orEmpty() + ").",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.secondary
+                        )
+                    }
+                }
+            } else if (visible.isEmpty()) {
                 item {
                     BentoCard(modifier = Modifier.fillMaxWidth()) {
                         Text(
                             text = if (saved.isNotEmpty()) {
                                 "No new messages. Everything from this sender is already saved."
                             } else {
-                                "No credit messages found that mention \"" + sender + "\"."
+                                "No credit messages found that mention \"" + sender + "\" in this phone's SMS inbox."
                             },
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.secondary
@@ -226,17 +240,20 @@ fun ImportScreen(
             }
         }
 
-        item {
-            PillButton(
-                text = "Remove sender",
-                filled = false,
-                onClick = {
-                    viewModel.removeSender(sender)
-                    onBack()
-                },
-                horizontalPadding = 18.dp,
-                verticalPadding = 10.dp
-            )
+        // Only names the user typed can be removed; names learned from saved salaries come back by themselves.
+        if (isManualSender) {
+            item {
+                PillButton(
+                    text = "Remove sender",
+                    filled = false,
+                    onClick = {
+                        viewModel.removeSender(sender)
+                        onBack()
+                    },
+                    horizontalPadding = 18.dp,
+                    verticalPadding = 10.dp
+                )
+            }
         }
     }
 }

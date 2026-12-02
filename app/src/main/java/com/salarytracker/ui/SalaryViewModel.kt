@@ -16,6 +16,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -52,8 +53,20 @@ class SalaryViewModel(application: Application) : AndroidViewModel(application) 
     fun removeBreakupItem(deduction: Boolean, index: Int) =
         breakupRepository.remove(deduction, index)
 
-    /** Sender names the user typed in by hand. */
-    val senders: StateFlow<List<String>> = senderRepository.senders
+    /** Sender names the user typed in by hand (only these can be removed). */
+    val manualSenders: StateFlow<List<String>> = senderRepository.senders
+
+    /**
+     * Sender chips = names the user typed + the payer name read from the salary messages already saved
+     * ("... by Sender DKH MOTORS LLP, IFSC ..."). So the app learns who pays the salary from data the
+     * user already added, without scanning the inbox for guesses.
+     */
+    val senders: StateFlow<List<String>> = combine(
+        senderRepository.senders, repository.entries
+    ) { manual, saved ->
+        val learned = saved.mapNotNull { SalaryParser.details(it.rawMessage).payer }
+        (manual + learned).distinctBy { it.lowercase().replace(Regex("\\s+"), " ").trim() }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), senderRepository.senders.value)
 
     fun addSender(name: String): Boolean = senderRepository.add(name)
 
@@ -63,19 +76,26 @@ class SalaryViewModel(application: Application) : AndroidViewModel(application) 
     private val _candidates = MutableStateFlow<List<SalaryEntry>?>(null)
     val candidates: StateFlow<List<SalaryEntry>?> = _candidates
 
+    /** Why the last inbox read failed (null = no error). */
+    private val _scanError = MutableStateFlow<String?>(null)
+    val scanError: StateFlow<String?> = _scanError
+
     fun loadCandidates(sender: String) {
         _candidates.value = null
+        _scanError.value = null
         viewModelScope.launch(Dispatchers.IO) {
-            _candidates.value = try {
-                SmsInboxReader.scanForSender(getApplication(), sender)
+            try {
+                _candidates.value = SmsInboxReader.scanForSenders(getApplication(), listOf(sender))
             } catch (e: Exception) {
-                emptyList()
+                _scanError.value = e.javaClass.simpleName + ": " + (e.message ?: "no details")
+                _candidates.value = emptyList()
             }
         }
     }
 
     fun clearCandidates() {
         _candidates.value = null
+        _scanError.value = null
     }
 
     /** Pasted text: the entry gets the date written in the SMS (else the moment of pasting). */
@@ -123,8 +143,12 @@ class SalaryViewModel(application: Application) : AndroidViewModel(application) 
 
     fun scanExistingInbox() {
         viewModelScope.launch(Dispatchers.IO) {
-            val found = SmsInboxReader.scanInbox(getApplication())
-            if (found.isNotEmpty()) repository.addEntries(found)
+            try {
+                val found = SmsInboxReader.scanInbox(getApplication())
+                if (found.isNotEmpty()) repository.addEntries(found)
+            } catch (e: Exception) {
+                // Silent start-up scan: ignore (the import screen shows read errors)
+            }
         }
     }
 }
