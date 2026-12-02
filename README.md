@@ -3,7 +3,7 @@
 Pure Kotlin + Jetpack Compose Android app. Reads incoming SMS, auto-detects salary-credit
 messages, and shows them in a Soft Bento UI dashboard.
 
-**Version:** 0.2.0
+**Version:** 0.2.1
 
 ## Features
 - Auto-detects salary SMS (keyword + amount regex, no network/AI call needed)
@@ -64,8 +64,10 @@ This repo never commits a real keystore.
 - Regex-based detection may miss banks with unusual SMS formats; add more keywords to `SalaryParser` as needed.
 - Gradle wrapper jar isn't committed (binary file); CI installs Gradle directly instead of using `./gradlew`. Local Android Studio use is unaffected (Studio supplies its own Gradle), but for local command-line builds run `gradle wrapper` once to generate it.
 - Release APK built in CI without secrets configured is unsigned (won't install on a device as-is).
+- Build still unverified end-to-end: first CI run failed at SDK setup (fixed in v0.2.1); later steps (Gradle build, Kotlin/Compose compile, release publish) have not been confirmed passing yet.
 
 ## Remaining tasks
+- Confirm a green CI run and that a Release is created
 - App icon / launcher assets
 - Export/share salary history
 - Optional monthly goal setting (currently progress bar compares to trailing average)
@@ -90,12 +92,17 @@ Maintain this documentation for every version so the next AI can continue develo
 
 Never overwrite useful previous handover information.
 
+### v0.2.1
+- Bug fix: first CI run (logs reviewed) failed at the `android-actions/setup-android@v3` step - its default `tools` package no longer exists in Google's SDK repo (`Failed to find package 'tools'`, exit 1), so the job died before building.
+- Fix: removed that step from `.github/workflows/release.yml`; ubuntu-latest runners already ship a license-accepted Android SDK. Added a step writing `sdk.dir=$ANDROID_HOME` to `local.properties` so Gradle finds it.
+- Files affected: `.github/workflows/release.yml`, `app/build.gradle.kts` (versionName 0.2.1 / versionCode 3), `README.md`.
+- User reported the run triggered by the fix commit did not appear; pushed this v0.2.1 commit to retrigger. If runs still don't appear: check repo Settings → Actions → General that Actions are enabled, and use "Run workflow" (workflow_dispatch) on the Actions tab.
+- Tests: none runnable in this session; next CI run is the first real build verification.
+
 ### v0.2.0
 - Added `.github/workflows/release.yml`: auto-builds debug APK (always) + release APK (signed only if `KEYSTORE_BASE64`/`KEYSTORE_PASSWORD`/`KEY_ALIAS`/`KEY_PASSWORD` secrets exist) on every push to `main`, then auto-publishes a GitHub Release with the APK(s) attached, tagged `build-<run number>`.
 - Decided to run Gradle directly in CI (via `gradle/actions/setup-gradle`) instead of `./gradlew`, since the Gradle wrapper jar (binary) was never committed - avoids needing to generate/commit a binary file.
 - Bumped versionName/versionCode to 0.2.0/2 in `app/build.gradle.kts`.
-- Not yet tested: no workflow run has executed yet in this session (first push to `main` after this commit will trigger it) - verify the Actions tab shows a green run and a Release gets created.
-- Remaining: commit a real Gradle wrapper if command-line (non-Studio) local builds are needed; app icon; CI secrets are optional and unset by default.
 
 ### v0.1.0
 - Initial scaffold created: Gradle project, SMS parsing/receiving, local repository, Compose Bento UI dashboard, release-signing config.
