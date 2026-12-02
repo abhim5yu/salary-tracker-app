@@ -3,13 +3,17 @@
 Pure Kotlin + Jetpack Compose Android app. Copy-paste a salary SMS, the app finds the amount,
 saves it, and shows the running total in big text at the top. Soft Bento UI.
 
-**Version:** 0.5.1
+**Version:** 0.6.0
 
 ## Features
 - **Paste & add**: one tap reads the clipboard, extracts the amount, saves it. Also a text box for typing/pasting manually.
 - **Big total** at the top (count-up animation, Indian digit grouping, ₹)
 - Duplicate protection (same message text is not added twice), per-entry Remove
-- Optional auto-detection of incoming/inbox SMS (needs SMS permission; strict keyword rules)
+- Optional auto-detection of incoming/inbox SMS (needs SMS permission; strict keyword rules, or sender-based rules, see Settings)
+- **Settings screen** (Settings pill in the top card, system Back returns to dashboard):
+  - **Expected salary**: progress bar = latest credit / expected salary, caption shows `Latest ₹X of expected ₹Y (N%)`. If not set, bar = latest vs recent average (old behaviour).
+  - **SMS senders**: list of sender names. When at least one is saved, ONLY SMS whose sender contains a saved name (case-insensitive, partial ok, e.g. `HDFC` matches `VM-HDFCBK`) are read, and any credit message with a currency amount is saved (no "salary" word needed; debit words still rejected). Adding a sender rescans the inbox (last 1000). Empty list = old strict keyword scan.
+  - **About**: app version, links to the GitHub repo and Instagram `@abhim5yu`.
 - Local-only persistence (SharedPreferences + JSON), no backend
 - Soft Bento UI: rounded 28dp cards, pill controls, neon-lime accent, hatched animated progress bar, flat (no drop/inset shadow)
 - Animations: spring press-scale on cards/buttons, count-up total, animated progress fill, pill selection, list item enter/exit, message fade
@@ -21,23 +25,26 @@ saves it, and shows the running total in big text at the top. Soft Bento UI.
 1. `extractAmount`: regex finds a currency marker (`Rs`, `Rs.`, `INR`, `₹`) followed by a number (commas incl. 1,23,456.00 ok). Amounts within ~20 chars after balance words (`bal`, `avl`, `avail`, `limit`) are skipped so "Avl Bal Rs 1,20,000" is not picked. First remaining amount wins.
 2. `parseManual` (pasted text, lenient): rejects only debit-only messages (debited/spent/withdrawn/purchase without credited/salary/received); otherwise accepts.
 3. `parse` (auto SMS scan, strict): requires a salary keyword AND a credit keyword AND no debit keyword.
+4. `SenderScanner.parse` (used by the receiver and inbox scan): no saved senders -> `SalaryParser.parse`; saved senders -> sender must match, then credit/salary keyword + no debit keyword + amount.
 Limitation: a number with no Rs/INR/₹ marker is not detected.
 
 ## Architecture
 ```
 app/src/main/java/com/salarytracker/
-├── MainActivity.kt          # permission request + Compose entry point
+├── MainActivity.kt          # permission request + Compose entry point + Dashboard/Settings switch (BackHandler)
 ├── data/
 │   ├── SalaryEntry.kt       # model
 │   ├── SalaryParser.kt      # regex/keyword detection + ParseResult
 │   ├── SalaryRepository.kt  # SharedPreferences-backed store (StateFlow): add/addManual/remove
+│   ├── SettingsRepository.kt# SharedPreferences settings: senders list + expected salary (StateFlow)
+│   ├── SenderScanner.kt     # chooses strict vs sender-based parsing
 │   ├── SmsReceiver.kt       # live BroadcastReceiver for new SMS (optional path)
-│   └── SmsInboxReader.kt    # one-time scan of existing inbox (optional path)
+│   └── SmsInboxReader.kt    # scan of existing inbox (optional path)
 └── ui/
-    ├── SalaryViewModel.kt    # total, progress, addFromText -> PasteOutcome
+    ├── SalaryViewModel.kt    # total, progress + caption, senders, expected salary, addFromText -> PasteOutcome
     ├── theme/                # Color.kt, Theme.kt, Type.kt
     ├── components/           # BentoCard, HatchedProgress, PillTabs, PillButton
-    └── screens/DashboardScreen.kt
+    └── screens/              # DashboardScreen.kt, SettingsScreen.kt
 app/src/main/res/ (icon: drawable/ic_launcher_foreground.xml, mipmap-anydpi-v26/, values/colors.xml, strings.xml)
 ```
 
@@ -66,15 +73,16 @@ No real keystore is ever committed. Generate with `keytool -genkey -v -keystore 
 - Amounts without a Rs/INR/₹ marker are not detected.
 - SMS permission prompt still appears on launch even though paste is the main flow (receiver/inbox scan kept; can be removed if unwanted).
 - Gradle wrapper jar isn't committed; CI installs Gradle directly. For local command-line builds run `gradle wrapper` once.
-- Release APK in CI without secrets is unsigned.
 - Release numbering counts existing releases; if a release is deleted, a later number could collide with an existing tag and that run's release step would fail.
-- The authoring AI has no Android toolchain, so code is only verified by the user's CI logs. After this fix the compile may still reveal further errors (Kotlin reports per-pass); read the next log. New UI not visually checked.
+- The authoring AI has no Android toolchain, so code is only verified by the user's CI logs. v0.6.0 is UNTESTED (not compiled, not run on a device). Read the next CI log.
+- Progress bar with expected salary uses the LATEST credit only (assumption); it is not a per-month total.
+- Sender-based scan with only a sender name may save non-salary credits from that sender (refunds, etc.).
 
 ## Remaining tasks
-- Confirm a green build with the paste UI and a numbered release
-- Decide whether to drop SMS permission/receiver/inbox scan entirely
+- Confirm green CI build of v0.6.0 and test Settings on a device
+- Stage 2: expected-vs-received calculator (what should have been received vs actual); exact definition pending from user
+- Stage 3: in-app update check (needs INTERNET permission, GitHub Releases API; release tags are 1,2,3 so workflow should put versionName in the release name, e.g. v0.8.0)
 - Export/share salary history
-- Optional monthly view / goal
 
 ---
 
@@ -95,6 +103,18 @@ Document:
 Maintain this documentation for every version so the next AI can continue development without losing context.
 
 Never overwrite useful previous handover information.
+
+### v0.6.0 (branch `stage-1-settings`, Stage 1 of 3)
+- User request: settings with (1) About linking to the repo and Instagram `abhim5yu`, (2) update check shown in app, (3) salary input + calculation of how much should be received, (4) scan SMS by sender names set in Settings and auto-save the amount. Split into stages 1-3. Stage 1 = About + senders + expected salary on the progress bar. Stage 2 and 3 still open.
+- User clarified: keep total on top; expected salary set in Settings drives the progress bar.
+- Decisions/assumptions: bar = latest credit / expected salary (not monthly total); with saved senders, only matching senders are scanned and the "salary" keyword is not required; debit words and balance amounts are still ignored; no saved senders = old strict scan; adding a sender rescans the last 1000 inbox messages.
+- Added: `data/SettingsRepository.kt`, `data/SenderScanner.kt`, `ui/screens/SettingsScreen.kt`.
+- Modified: `MainActivity.kt` (settings switch + BackHandler), `SmsReceiver.kt`, `SmsInboxReader.kt` (use `SenderScanner`), `SalaryViewModel.kt` (settings flows, `progressCaption`, new progress logic, `addSender`/`removeSender`/`setExpectedSalary`, SecurityException-safe rescan), `DashboardScreen.kt` (Settings pill in hero card, caption from ViewModel), `app/build.gradle.kts` (0.6.0 / versionCode 10), `README.md`.
+- No icon library added (Settings is a text pill) to avoid new dependencies. `SalaryParser.kt` untouched.
+- Tests: none. No Android toolchain in the authoring session. Needs CI compile + device check.
+
+### v0.5.2
+- Fix: `storeFile` in `app/build.gradle.kts` resolved to `app/release.jks` while CI writes the keystore to `keystore/release.jks`; now `rootProject.file("keystore/" + storeFile)`. A release keystore was generated and added by the user as repo secrets.
 
 ### v0.5.1
 - Bug fix from the user's CI logs (run on 2026-12-02): `:app:compileDebugKotlin` failed with `PillButton.kt:49:14 Unresolved reference: padding` - missing `import androidx.compose.foundation.layout.padding`. Added it. This was the only `e:` line in the log.
