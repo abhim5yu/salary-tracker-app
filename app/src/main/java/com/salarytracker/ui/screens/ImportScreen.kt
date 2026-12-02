@@ -56,7 +56,8 @@ import com.salarytracker.ui.theme.NeonLime
  * Shows the credit SMS that mention [sender] (a typed name, or a payer name learned from the salary
  * messages already saved). New messages come first: tap a card (the amount) to import it. Messages
  * already in the app are NOT hidden: they are listed below under "Already saved" with a check mark.
- * Duplicate messages (same UTR/text) are collapsed, so nothing is shown or imported twice.
+ * If nothing mentions the name, the screen says how many messages it read and lists the other credit
+ * messages of the inbox so the user can still pick the salary by hand.
  * If the inbox cannot be read, the reason is shown instead of "no messages".
  */
 @Composable
@@ -68,6 +69,8 @@ fun ImportScreen(
     val context = LocalContext.current
     val entries by viewModel.entries.collectAsState()
     val candidates by viewModel.candidates.collectAsState()
+    val otherCredits by viewModel.otherCredits.collectAsState()
+    val scanInfo by viewModel.scanInfo.collectAsState()
     val scanError by viewModel.scanError.collectAsState()
     val manualSenders by viewModel.manualSenders.collectAsState()
     var message by remember { mutableStateOf<String?>(null) }
@@ -96,6 +99,7 @@ fun ImportScreen(
     val savedKeys = entries.map { SalaryParser.dedupKey(it.rawMessage) }.toSet()
     val visible = list?.filter { SalaryParser.dedupKey(it.rawMessage) !in savedKeys }
     val saved = list?.filter { SalaryParser.dedupKey(it.rawMessage) in savedKeys }
+    val others = otherCredits.filter { SalaryParser.dedupKey(it.rawMessage) !in savedKeys }
     val isManualSender = manualSenders.any { it.equals(sender, ignoreCase = true) }
 
     LazyColumn(
@@ -182,7 +186,7 @@ fun ImportScreen(
                             text = if (saved.isNotEmpty()) {
                                 "No new messages. Everything from this sender is already saved."
                             } else {
-                                "No credit messages found that mention \"" + sender + "\" in this phone's SMS inbox."
+                                "No credit message mentions \"" + sender + "\". " + scanInfo.orEmpty()
                             },
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.secondary
@@ -236,6 +240,27 @@ fun ImportScreen(
                 }
                 items(saved, key = { "saved-" + SalaryParser.dedupKey(it.rawMessage) }) { c ->
                     MessageCard(c = c, saved = true, onClick = null)
+                }
+            }
+
+            // Nothing mentions the sender name: still let the user pick from the other credit messages
+            if (scanError == null && list.isEmpty() && others.isNotEmpty()) {
+                item {
+                    Text(
+                        text = "Other credit messages in your inbox \u2022 tap an amount to add it",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.secondary
+                    )
+                }
+                items(others, key = { "other-" + SalaryParser.dedupKey(it.rawMessage) }) { c ->
+                    MessageCard(
+                        c = c,
+                        saved = false,
+                        onClick = {
+                            viewModel.addImported(c)
+                            message = "Added " + formatRupees(c.amount)
+                        }
+                    )
                 }
             }
         }

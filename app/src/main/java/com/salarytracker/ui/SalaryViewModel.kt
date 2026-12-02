@@ -76,16 +76,34 @@ class SalaryViewModel(application: Application) : AndroidViewModel(application) 
     private val _candidates = MutableStateFlow<List<SalaryEntry>?>(null)
     val candidates: StateFlow<List<SalaryEntry>?> = _candidates
 
+    /** Other credit SMS in the inbox (any sender), offered when nothing matches the sender name. */
+    private val _otherCredits = MutableStateFlow<List<SalaryEntry>>(emptyList())
+    val otherCredits: StateFlow<List<SalaryEntry>> = _otherCredits
+
+    /** One line about what the last scan looked at (how many messages it read). */
+    private val _scanInfo = MutableStateFlow<String?>(null)
+    val scanInfo: StateFlow<String?> = _scanInfo
+
     /** Why the last inbox read failed (null = no error). */
     private val _scanError = MutableStateFlow<String?>(null)
     val scanError: StateFlow<String?> = _scanError
 
     fun loadCandidates(sender: String) {
         _candidates.value = null
+        _otherCredits.value = emptyList()
+        _scanInfo.value = null
         _scanError.value = null
         viewModelScope.launch(Dispatchers.IO) {
             try {
-                _candidates.value = SmsInboxReader.scanForSenders(getApplication(), listOf(sender))
+                val report = SmsInboxReader.scanReport(getApplication(), listOf(sender))
+                _otherCredits.value = report.otherCredits
+                _scanInfo.value = if (report.scanned == 0) {
+                    "The app sees 0 messages in this phone's SMS inbox. Your SMS app may keep messages privately, " +
+                        "or SMS permission is restricted for this app."
+                } else {
+                    "Checked " + report.scanned + " messages in this phone's SMS inbox."
+                }
+                _candidates.value = report.matches
             } catch (e: Exception) {
                 _scanError.value = e.javaClass.simpleName + ": " + (e.message ?: "no details")
                 _candidates.value = emptyList()
@@ -95,6 +113,8 @@ class SalaryViewModel(application: Application) : AndroidViewModel(application) 
 
     fun clearCandidates() {
         _candidates.value = null
+        _otherCredits.value = emptyList()
+        _scanInfo.value = null
         _scanError.value = null
     }
 
