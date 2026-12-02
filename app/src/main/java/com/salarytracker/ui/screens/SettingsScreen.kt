@@ -1,5 +1,9 @@
 package com.salarytracker.ui.screens
 
+import android.content.ActivityNotFoundException
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
@@ -9,6 +13,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,6 +26,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -42,13 +48,19 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.salarytracker.data.AppLinks
 import com.salarytracker.data.Breakup
+import com.salarytracker.data.UpdateRepository
+import com.salarytracker.data.UpdateState
 import com.salarytracker.ui.SalaryViewModel
 import com.salarytracker.ui.components.BentoCard
+import com.salarytracker.ui.components.HatchedProgress
 import com.salarytracker.ui.components.PillButton
 import com.salarytracker.ui.components.PillTabs
 import com.salarytracker.ui.components.ScreenHeader
@@ -101,8 +113,228 @@ fun SettingsScreen(onBack: () -> Unit, viewModel: SalaryViewModel = viewModel())
                 )
             }
         }
+
+        item { UpdateCard() }
+
+        item { AboutCard() }
     }
 }
+
+// ---------------------------------------------------------------- update checker
+
+@Composable
+private fun UpdateCard() {
+    val context = LocalContext.current
+    val repo = remember { UpdateRepository.getInstance(context) }
+    val state by repo.state.collectAsState()
+    var hint by remember { mutableStateOf<String?>(null) }
+    val updateReady = state is UpdateState.Available || state is UpdateState.Downloading ||
+        state is UpdateState.ReadyToInstall
+
+    BentoCard(modifier = Modifier.fillMaxWidth()) {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    "App update",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                if (updateReady) {
+                    Text(
+                        "Update available",
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = NeonLime
+                    )
+                }
+            }
+            Text(
+                "Installed: v" + repo.installedVersionName + " (" + repo.installedVersionCode + ")",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.secondary
+            )
+            when (val s = state) {
+                is UpdateState.Idle -> {
+                    PillButton(
+                        text = "Check for updates",
+                        onClick = { repo.check(false) },
+                        horizontalPadding = 20.dp,
+                        verticalPadding = 12.dp
+                    )
+                }
+                is UpdateState.Checking -> {
+                    Text(
+                        "Checking GitHub\u2026",
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                }
+                is UpdateState.UpToDate -> {
+                    Text(
+                        "You have the latest version.",
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    PillButton(
+                        text = "Check again",
+                        filled = false,
+                        onClick = { repo.check(false) },
+                        horizontalPadding = 20.dp,
+                        verticalPadding = 12.dp
+                    )
+                }
+                is UpdateState.Available -> {
+                    Text(
+                        "Version " + (s.release.versionName ?: "?") + " is available (code " +
+                            (s.release.versionCode ?: 0L) + ")",
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    if (s.release.notes.isNotBlank()) {
+                        Text(
+                            s.release.notes,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.secondary,
+                            maxLines = 8,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    PillButton(
+                        text = "Download update",
+                        onClick = { repo.download(s.release) },
+                        horizontalPadding = 20.dp,
+                        verticalPadding = 12.dp
+                    )
+                }
+                is UpdateState.Downloading -> {
+                    Text(
+                        "Downloading\u2026 " + s.percent + "%",
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    HatchedProgress(progress = s.percent / 100f)
+                }
+                is UpdateState.ReadyToInstall -> {
+                    Text(
+                        "Downloaded and verified. Android will ask you to confirm the install.",
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    PillButton(
+                        text = "Install update",
+                        onClick = { hint = repo.install() },
+                        horizontalPadding = 20.dp,
+                        verticalPadding = 12.dp
+                    )
+                    if (hint != null) {
+                        Text(
+                            hint.orEmpty(),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.secondary
+                        )
+                    }
+                }
+                is UpdateState.Error -> {
+                    Text(
+                        s.message,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.secondary
+                    )
+                    PillButton(
+                        text = "Try again",
+                        filled = false,
+                        onClick = { repo.check(false) },
+                        horizontalPadding = 20.dp,
+                        verticalPadding = 12.dp
+                    )
+                }
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------- about
+
+private fun openLink(context: Context, url: String) {
+    try {
+        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+    } catch (e: ActivityNotFoundException) {
+        // no browser / Instagram app installed: nothing to open
+    }
+}
+
+@Composable
+private fun AboutCard() {
+    val context = LocalContext.current
+    val repo = remember { UpdateRepository.getInstance(context) }
+    val latest by repo.latest.collectAsState()
+    val appName = remember { context.applicationInfo.loadLabel(context.packageManager).toString() }
+    val latestText = latest.let { r ->
+        if (r == null) "Not checked yet"
+        else r.title + (if (r.versionName != null) " \u2022 v" + r.versionName else "") +
+            (if (r.versionCode != null) " (" + r.versionCode + ")" else "")
+    }
+
+    BentoCard(modifier = Modifier.fillMaxWidth()) {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(
+                "About",
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            BreakupRow("Application", appName)
+            BreakupRow("Installed version", "v" + repo.installedVersionName)
+            BreakupRow("Version code", repo.installedVersionCode.toString())
+            BreakupRow("Developer", AppLinks.OWNER)
+            Text(
+                "Tracks your salary credits from SMS, pasted messages or manual entries, and compares them with your salary breakup.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.secondary
+            )
+            BreakupDivider()
+            Text(
+                "Repository",
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            BreakupRow("Name", AppLinks.REPO)
+            BreakupRow("Owner", AppLinks.OWNER)
+            BreakupRow("Latest release", latestText)
+            Row(
+                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                PillButton(
+                    text = "GitHub",
+                    filled = false,
+                    onClick = { openLink(context, AppLinks.REPO_URL) },
+                    horizontalPadding = 18.dp,
+                    verticalPadding = 10.dp
+                )
+                PillButton(
+                    text = "Releases",
+                    filled = false,
+                    onClick = { openLink(context, AppLinks.RELEASES_URL) },
+                    horizontalPadding = 18.dp,
+                    verticalPadding = 10.dp
+                )
+                PillButton(
+                    text = "Instagram",
+                    filled = false,
+                    onClick = { openLink(context, AppLinks.INSTAGRAM_URL) },
+                    horizontalPadding = 18.dp,
+                    verticalPadding = 10.dp
+                )
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------- salary breakup
 
 @Composable
 private fun MonthlyBreakup(breakup: Breakup, viewModel: SalaryViewModel) {

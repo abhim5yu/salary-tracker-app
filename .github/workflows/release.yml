@@ -70,12 +70,30 @@ jobs:
           COUNT=$(gh release list --repo "$GITHUB_REPOSITORY" --limit 1000 | wc -l)
           echo "tag=$((COUNT + 1))" >> "$GITHUB_OUTPUT"
 
+      # The in-app update checker reads "versionName:" and "versionCode:" from these notes
+      # (taken from app/build.gradle.kts) and compares versionCode with the installed app.
+      - name: Write release notes with version info
+        id: meta
+        env:
+          COMMIT_MSG: ${{ github.event.head_commit.message }}
+        run: |
+          VN=$(grep -oP 'versionName = "\K[^"]+' app/build.gradle.kts)
+          VC=$(grep -oP 'versionCode = \K[0-9]+' app/build.gradle.kts)
+          {
+            echo "versionName: $VN"
+            echo "versionCode: $VC"
+            echo
+            printf '%s\n' "$COMMIT_MSG"
+          } > release_notes.md
+          echo "vn=$VN" >> "$GITHUB_OUTPUT"
+
       - name: Create GitHub Release with APK(s)
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.tag.outputs.tag }}
-          name: Release ${{ steps.tag.outputs.tag }}
-          generate_release_notes: true
+          name: Release ${{ steps.tag.outputs.tag }} (v${{ steps.meta.outputs.vn }})
+          body_path: release_notes.md
+          generate_release_notes: false
           files: |
             app/build/outputs/apk/debug/*.apk
             app/build/outputs/apk/release/*.apk

@@ -56,6 +56,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -63,6 +64,8 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.salarytracker.data.SalaryEntry
 import com.salarytracker.data.SalaryParser
+import com.salarytracker.data.UpdateRepository
+import com.salarytracker.data.UpdateState
 import com.salarytracker.ui.SalaryViewModel
 import com.salarytracker.ui.components.BentoCard
 import com.salarytracker.ui.components.HatchedProgress
@@ -121,12 +124,20 @@ private fun HomeScreen(
     onOpenSettings: () -> Unit,
     onOpenImport: (String) -> Unit
 ) {
+    val context = LocalContext.current
     val entries by viewModel.entries.collectAsState()
     val total by viewModel.total.collectAsState()
     val breakup by viewModel.breakup.collectAsState()
     var tabIndex by remember { mutableIntStateOf(0) }
     var expandedKey by remember { mutableStateOf<String?>(null) }
     var showSheet by remember { mutableStateOf(false) }
+
+    // Quiet update check once per app launch; only a small dot on Settings shows the result.
+    val updates = remember { UpdateRepository.getInstance(context) }
+    val updateState by updates.state.collectAsState()
+    LaunchedEffect(Unit) { updates.check(true) }
+    val updateAvailable = updateState is UpdateState.Available ||
+        updateState is UpdateState.Downloading || updateState is UpdateState.ReadyToInstall
 
     BackHandler(enabled = showSheet) { showSheet = false }
 
@@ -209,14 +220,26 @@ private fun HomeScreen(
                             color = MaterialTheme.colorScheme.onBackground
                         )
                     }
-                    PillButton(
-                        text = "Settings",
-                        icon = Icons.Rounded.Settings,
-                        filled = false,
-                        onClick = onOpenSettings,
-                        horizontalPadding = 18.dp,
-                        verticalPadding = 12.dp
-                    )
+                    Box {
+                        PillButton(
+                            text = "Settings",
+                            icon = Icons.Rounded.Settings,
+                            filled = false,
+                            onClick = onOpenSettings,
+                            horizontalPadding = 18.dp,
+                            verticalPadding = 12.dp
+                        )
+                        if (updateAvailable) {
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.TopEnd)
+                                    .padding(top = 8.dp, end = 12.dp)
+                                    .size(10.dp)
+                                    .clip(CircleShape)
+                                    .background(NeonLime)
+                            )
+                        }
+                    }
                 }
             }
 
