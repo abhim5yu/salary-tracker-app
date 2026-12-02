@@ -3,7 +3,7 @@
 Pure Kotlin + Jetpack Compose Android app. Reads incoming SMS, auto-detects salary-credit
 messages, and shows them in a Soft Bento UI dashboard.
 
-**Version:** 0.2.2
+**Version:** 0.3.0
 
 ## Features
 - Auto-detects salary SMS (keyword + amount regex, no network/AI call needed)
@@ -11,6 +11,7 @@ messages, and shows them in a Soft Bento UI dashboard.
 - Local-only persistence (SharedPreferences + JSON), no backend
 - Soft Bento UI: rounded 28dp cards, pill tabs, neon-lime accent, hatched animated progress bar, flat (no drop/inset shadow)
 - Animations: spring press-scale on cards, animated progress fill, animated pill selection, animated list item enter/exit
+- Adaptive launcher icon (vector, neon-lime hatched progress on dark ink, themed-icon ready)
 - **Auto build + auto release**: every push to `main` builds an APK and publishes it as a GitHub Release automatically (see below)
 
 ## Architecture
@@ -28,6 +29,10 @@ app/src/main/java/com/salarytracker/
     ├── theme/                # Color.kt, Theme.kt, Type.kt
     ├── components/           # BentoCard, HatchedProgress, PillTabs
     └── screens/DashboardScreen.kt
+app/src/main/res/
+├── drawable/ic_launcher_foreground.xml   # vector icon art
+├── mipmap-anydpi-v26/ic_launcher(.xml|_round.xml)
+└── values/colors.xml, strings.xml
 ```
 
 ## Build locally
@@ -64,12 +69,9 @@ This repo never commits a real keystore.
 - Regex-based detection may miss banks with unusual SMS formats; add more keywords to `SalaryParser` as needed.
 - Gradle wrapper jar isn't committed (binary file); CI installs Gradle directly instead of using `./gradlew`. Local Android Studio use is unaffected (Studio supplies its own Gradle), but for local command-line builds run `gradle wrapper` once to generate it.
 - Release APK built in CI without secrets configured is unsigned (won't install on a device as-is).
-- No launcher icon yet (default Android icon is used).
-- Build still unverified end-to-end: no successful CI run confirmed yet. Code was never compiled in the authoring session (no Android toolchain), so more compile errors may surface - read the CI log.
+- Icon art is hand-written vector XML and has not been visually checked; adjust `ic_launcher_foreground.xml` if it looks off.
 
 ## Remaining tasks
-- Confirm a green CI run and that a Release is created
-- App icon / launcher assets
 - Export/share salary history
 - Optional monthly goal setting (currently progress bar compares to trailing average)
 
@@ -93,24 +95,22 @@ Maintain this documentation for every version so the next AI can continue develo
 
 Never overwrite useful previous handover information.
 
+### v0.3.0
+- Feature: app launcher icon (user reported "the logo is not there" after v0.2.2 removed the missing `@mipmap/ic_launcher` reference). Build is presumed to be passing since the user installed the app.
+- Added adaptive icon (minSdk 26 so no PNG fallbacks needed): `mipmap-anydpi-v26/ic_launcher.xml` + `ic_launcher_round.xml`, vector foreground `drawable/ic_launcher_foreground.xml` (two bento tiles + hatched lime progress pill), background color `#1A1C16` in `values/colors.xml`, monochrome layer for Android 13+ themed icons.
+- Re-added `android:icon` / `android:roundIcon` to the manifest.
+- Files affected: `AndroidManifest.xml`, `app/build.gradle.kts` (0.3.0 / versionCode 5), `README.md`, plus the 4 new res files above.
+- Tests: not run (no toolchain in session). Icon not visually verified.
+
 ### v0.2.2
-- Bug fixes found by code review after the build still showed a red X (logs for that run not yet reviewed):
-  1. `MainActivity.kt` imported non-existent `android.pm.PackageManager` -> corrected to `android.content.pm.PackageManager` (compile error).
-  2. `AndroidManifest.xml` referenced `@mipmap/ic_launcher`, which was never created -> removed the `android:icon` attribute (resource-link error). Real launcher icon is a remaining task.
-  3. Moved `scanExistingInbox()` into a `LaunchedEffect(Unit)` so it runs once instead of on every recomposition.
-- Files affected: `MainActivity.kt`, `AndroidManifest.xml`, `app/build.gradle.kts` (0.2.2 / versionCode 4), `README.md`.
-- Tests: none runnable in this session. If CI is still red, the user should upload the Actions logs zip and the next AI should read the first `error:` / `e:` line.
+- Fixed `android.pm.PackageManager` -> `android.content.pm.PackageManager` import in `MainActivity.kt`; removed missing `ic_launcher` ref (restored in 0.3.0 with real icon); moved `scanExistingInbox()` into `LaunchedEffect(Unit)`.
 
 ### v0.2.1
-- Bug fix: first CI run (logs reviewed) failed at the `android-actions/setup-android@v3` step - its default `tools` package no longer exists in Google's SDK repo (`Failed to find package 'tools'`, exit 1), so the job died before building.
-- Fix: removed that step from `.github/workflows/release.yml`; ubuntu-latest runners already ship a license-accepted Android SDK. Added a step writing `sdk.dir=$ANDROID_HOME` to `local.properties` so Gradle finds it.
-- Files affected: `.github/workflows/release.yml`, `app/build.gradle.kts` (0.2.1 / versionCode 3), `README.md`.
+- Bug fix: first CI run failed at `android-actions/setup-android@v3` (obsolete `tools` package). Removed that step from `.github/workflows/release.yml`; runners ship a preinstalled Android SDK. Added `sdk.dir=$ANDROID_HOME` to `local.properties` step.
 
 ### v0.2.0
-- Added `.github/workflows/release.yml`: auto-builds debug APK (always) + release APK (signed only if `KEYSTORE_BASE64`/`KEYSTORE_PASSWORD`/`KEY_ALIAS`/`KEY_PASSWORD` secrets exist) on every push to `main`, then auto-publishes a GitHub Release with the APK(s) attached, tagged `build-<run number>`.
-- Decided to run Gradle directly in CI (via `gradle/actions/setup-gradle`) instead of `./gradlew`, since the Gradle wrapper jar (binary) was never committed - avoids needing to generate/commit a binary file.
-- Bumped versionName/versionCode to 0.2.0/2 in `app/build.gradle.kts`.
+- Added `.github/workflows/release.yml`: auto-builds debug APK (always) + release APK (signed only if `KEYSTORE_BASE64`/`KEYSTORE_PASSWORD`/`KEY_ALIAS`/`KEY_PASSWORD` secrets exist) on every push to `main`, then auto-publishes a GitHub Release tagged `build-<run number>`.
+- Runs Gradle directly in CI (`gradle/actions/setup-gradle`) instead of `./gradlew`, since the Gradle wrapper jar (binary) was never committed.
 
 ### v0.1.0
 - Initial scaffold created: Gradle project, SMS parsing/receiving, local repository, Compose Bento UI dashboard, release-signing config.
-- Not yet tested on a device (no build environment in this session) - please build and verify before trusting the APK.

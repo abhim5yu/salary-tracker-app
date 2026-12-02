@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <group android:translateY="9">
+        <!-- top bento tiles -->
+        <path
+            android:fillColor="#D4FF3D"
+            android:pathData="M29,26 H45 A5,5 0 0 1 50,31 V35 A5,5 0 0 1 45,40 H29 A5,5 0 0 1 24,35 V31 A5,5 0 0 1 29,26 Z" />
+        <path
+            android:fillColor="#66D4FF3D"
+            android:pathData="M59,26 H79 A5,5 0 0 1 84,31 V35 A5,5 0 0 1 79,40 H59 A5,5 0 0 1 54,35 V31 A5,5 0 0 1 59,26 Z" />
+
+        <!-- progress track -->
+        <path
+            android:fillColor="#26D4FF3D"
+            android:pathData="M32,48 H76 A8,8 0 0 1 76,64 H32 A8,8 0 0 1 32,48 Z" />
+
+        <!-- progress fill -->
+        <path
+            android:fillColor="#D4FF3D"
+            android:pathData="M32,48 H56 A8,8 0 0 1 56,64 H32 A8,8 0 0 1 32,48 Z" />
+
+        <!-- hatch lines clipped to the fill -->
+        <group>
+            <clip-path android:pathData="M32,48 H56 A8,8 0 0 1 56,64 H32 A8,8 0 0 1 32,48 Z" />
+            <path
+                android:strokeColor="#1A1C16"
+                android:strokeWidth="3"
+                android:pathData="M20,64 L36,48 M28,64 L44,48 M36,64 L52,48 M44,64 L60,48 M52,64 L68,48" />
+        </group>
+    </group>
+</vector>
