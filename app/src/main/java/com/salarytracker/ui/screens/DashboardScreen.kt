@@ -1,5 +1,9 @@
 package com.salarytracker.ui.screens
 
+import android.Manifest
+import android.content.pm.PackageManager
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
@@ -37,10 +41,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.salarytracker.ui.PasteOutcome
 import com.salarytracker.ui.SalaryViewModel
@@ -63,10 +69,32 @@ fun DashboardScreen(
     val total by viewModel.total.collectAsState()
     val progress by viewModel.progressVsAverage.collectAsState()
     val caption by viewModel.progressCaption.collectAsState()
+    val scanStatus by viewModel.scanStatus.collectAsState()
     var tabIndex by remember { mutableIntStateOf(0) }
     var input by remember { mutableStateOf("") }
     var message by remember { mutableStateOf<String?>(null) }
     val clipboard = LocalClipboardManager.current
+    val context = LocalContext.current
+
+    val smsPermissions = arrayOf(Manifest.permission.READ_SMS, Manifest.permission.RECEIVE_SMS)
+    val permissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) { result ->
+        if (result.values.all { it }) {
+            viewModel.scanNow()
+        } else {
+            viewModel.setScanStatus(
+                "SMS permission denied. Allow it in phone Settings > Apps > Salary Tracker > Permissions."
+            )
+        }
+    }
+
+    fun onScanClick() {
+        val granted = smsPermissions.all {
+            ContextCompat.checkSelfPermission(context, it) == PackageManager.PERMISSION_GRANTED
+        }
+        if (granted) viewModel.scanNow() else permissionLauncher.launch(smsPermissions)
+    }
 
     // Count-up animation for the big total (Double-safe: animates a 0..1 fraction)
     var fromTotal by remember { mutableStateOf(0.0) }
@@ -91,6 +119,7 @@ fun DashboardScreen(
         if (outcome is PasteOutcome.Added || outcome == PasteOutcome.Duplicate) input = ""
     }
 
+    // Entries are kept newest-received first (SMS received time).
     val visibleEntries = if (tabIndex == 0) entries.take(5) else entries
 
     LazyColumn(
@@ -124,6 +153,32 @@ fun DashboardScreen(
                     HatchedProgress(progress = progress)
                     Text(
                         caption,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.secondary
+                    )
+                }
+            }
+        }
+
+        // ---- Scan card ----
+        item {
+            BentoCard(modifier = Modifier.fillMaxWidth()) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            "Messages",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        PillButton(text = "Scan SMS", onClick = { onScanClick() })
+                    }
+                    Text(
+                        scanStatus
+                            ?: "New salary messages are fetched automatically from your saved senders. Tap Scan SMS to check now.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.secondary
                     )
@@ -233,7 +288,7 @@ fun DashboardScreen(
                             )
                         }
                         Text(
-                            text = formatDate(entry.timestamp),
+                            text = "Received " + formatDate(entry.timestamp) + " \u2022 " + entry.sender,
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.secondary
                         )
@@ -253,7 +308,7 @@ fun DashboardScreen(
             item {
                 BentoCard(modifier = Modifier.fillMaxWidth()) {
                     Text(
-                        "Nothing saved yet. Copy your salary SMS and tap \"Paste & add\".",
+                        "Nothing saved yet. Tap \"Scan SMS\", or copy your salary SMS and tap \"Paste & add\".",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.secondary
                     )
