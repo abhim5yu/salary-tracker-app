@@ -32,6 +32,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
@@ -54,10 +55,14 @@ import java.util.Date
 import java.util.Locale
 
 @Composable
-fun DashboardScreen(viewModel: SalaryViewModel = viewModel()) {
+fun DashboardScreen(
+    viewModel: SalaryViewModel = viewModel(),
+    onOpenSettings: () -> Unit = {}
+) {
     val entries by viewModel.entries.collectAsState()
     val total by viewModel.total.collectAsState()
     val progress by viewModel.progressVsAverage.collectAsState()
+    val caption by viewModel.progressCaption.collectAsState()
     var tabIndex by remember { mutableIntStateOf(0) }
     var input by remember { mutableStateOf("") }
     var message by remember { mutableStateOf<String?>(null) }
@@ -97,11 +102,18 @@ fun DashboardScreen(viewModel: SalaryViewModel = viewModel()) {
         item {
             BentoCard(modifier = Modifier.fillMaxWidth()) {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(
-                        "Total salary",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.secondary
-                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            "Total salary",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.secondary
+                        )
+                        PillButton(text = "Settings", filled = false, onClick = onOpenSettings)
+                    }
                     Text(
                         text = formatRupees(shownTotal),
                         fontSize = 48.sp,
@@ -111,7 +123,7 @@ fun DashboardScreen(viewModel: SalaryViewModel = viewModel()) {
                     )
                     HatchedProgress(progress = progress)
                     Text(
-                        "${entries.size} saved \u2022 bar = latest vs recent average",
+                        caption,
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.secondary
                     )
