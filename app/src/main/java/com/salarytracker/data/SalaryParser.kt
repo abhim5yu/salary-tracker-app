@@ -8,6 +8,9 @@ sealed class ParseResult {
     object LooksLikeDebit : ParseResult()
 }
 
+/** Extra facts read from a credit SMS body: who paid, which bank sent the SMS, which account got it. */
+data class SmsDetails(val payer: String?, val bank: String?, val account: String?)
+
 /**
  * Rule-based (regex + keyword) parser. It does not "know" any bank's SMS format;
  * it just looks for a currency marker (Rs / INR / ₹) followed by a number, skips
@@ -25,6 +28,24 @@ object SalaryParser {
         Pattern.CASE_INSENSITIVE
     )
 
+    // "... towards NEFT by Sender DKH MOTORS LLP, IFSC FDRL0009001, Sender A/c XXXX7587 ..."
+    private val payerPattern = Pattern.compile(
+        "by\\s+sender\\s+(.+?)\\s*,\\s*(?:IFSC|Sender\\s*A/c)",
+        Pattern.CASE_INSENSITIVE or Pattern.DOTALL
+    )
+
+    // "... Total Avail. Bal INR 13669.18- Canara Bank"  (bank name at the very end)
+    private val bankPattern = Pattern.compile(
+        "[-\u2013]\\s*([A-Za-z][A-Za-z &]*?bank)\\s*$",
+        Pattern.CASE_INSENSITIVE or Pattern.DOTALL
+    )
+
+    // "... has been credited to XXXXX12054 on ..."
+    private val accountPattern = Pattern.compile(
+        "credited\\s+to\\s+(?:a/c\\s*)?([X*]*[0-9]{3,})",
+        Pattern.CASE_INSENSITIVE or Pattern.DOTALL
+    )
+
     /** First currency amount that is not a balance/limit figure. Handles 1,23,456.00 style grouping. */
     fun extractAmount(message: String): Double? {
         val matcher = amountPattern.matcher(message)
@@ -36,6 +57,31 @@ object SalaryParser {
             if (value > 0) return value
         }
         return null
+    }
+
+    /** Payer ("Sender ..."), bank (trailing "- Canara Bank") and credited account, when present. */
+    fun details(text: String): SmsDetails {
+        val flat = text.trim()
+        val whitespace = Regex("\\s+")
+
+        val payerMatcher = payerPattern.matcher(flat)
+        val payer = if (payerMatcher.find()) {
+            payerMatcher.group(1)?.replace(whitespace, " ")?.trim()
+        } else null
+
+        val bankMatcher = bankPattern.matcher(flat)
+        val bank = if (bankMatcher.find()) {
+            bankMatcher.group(1)?.replace(whitespace, " ")?.trim()
+        } else null
+
+        val accountMatcher = accountPattern.matcher(flat)
+        val account = if (accountMatcher.find()) accountMatcher.group(1) else null
+
+        return SmsDetails(
+            payer = payer?.takeIf { it.isNotEmpty() },
+            bank = bank?.takeIf { it.isNotEmpty() },
+            account = account?.takeIf { it.isNotEmpty() }
+        )
     }
 
     /** True for messages that look like money coming IN (used by import-by-sender). */

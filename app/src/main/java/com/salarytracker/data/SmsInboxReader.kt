@@ -3,14 +3,6 @@ package com.salarytracker.data
 import android.content.Context
 import android.provider.Telephony
 
-/** Banks/senders offered in the "Import messages by sender" card. */
-enum class Sender(val label: String, val keys: List<String>) {
-    HDFC("HDFC Bank", listOf("HDFC")),
-    SBI("SBI", listOf("SBI")),
-    ICICI("ICICI Bank", listOf("ICICI")),
-    OTHERS("Others", emptyList())
-}
-
 object SmsInboxReader {
 
     private val projection = arrayOf(
@@ -41,17 +33,15 @@ object SmsInboxReader {
     }
 
     /**
-     * Candidate credit messages from one sender (newest first). The user picks which ones
-     * are really salary, so this is deliberately lenient. Sender IDs look like "VM-HDFCBK",
-     * so matching is a case-insensitive "contains". OTHERS = every sender not in the 3 banks.
+     * Every credit alert in the newest [scanLimit] inbox messages (newest first), parsed leniently.
+     * The UI groups them by payer (the "Sender ..." name inside the SMS, e.g. the employer) and the
+     * user confirms which ones are salary, because banks also send refunds, UPI credits, etc.
      */
-    fun scanBySender(
+    fun scanCredits(
         context: Context,
-        sender: Sender,
-        scanLimit: Int = 1000,
-        maxResults: Int = 60
+        scanLimit: Int = 1500,
+        maxResults: Int = 300
     ): List<SalaryEntry> {
-        val knownKeys = Sender.values().flatMap { it.keys }
         val results = mutableListOf<SalaryEntry>()
         val cursor = context.contentResolver.query(
             Telephony.Sms.Inbox.CONTENT_URI, projection, null, null,
@@ -65,13 +55,6 @@ object SmsInboxReader {
                 val body = it.getString(bodyIdx) ?: continue
                 val address = it.getString(addressIdx) ?: "Unknown"
                 val date = it.getLong(dateIdx)
-                val upper = address.uppercase()
-                val matches = if (sender == Sender.OTHERS) {
-                    knownKeys.none { key -> upper.contains(key) }
-                } else {
-                    sender.keys.any { key -> upper.contains(key) }
-                }
-                if (!matches) continue
                 if (!SalaryParser.isCreditAlert(body)) continue
                 val parsed = SalaryParser.parseManual(body, date)
                 if (parsed is ParseResult.Found) {

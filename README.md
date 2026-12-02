@@ -1,13 +1,13 @@
 # Salary Tracker
 
-Pure Kotlin + Jetpack Compose Android app. Copy-paste a salary SMS (or import credit SMS by bank),
+Pure Kotlin + Jetpack Compose Android app. Copy-paste a salary SMS (or import credit SMS by who paid you),
 the app finds the amount, saves it, and shows the running total in big text at the top. Soft Bento UI.
 
-**Version:** 0.6.0
+**Version:** 0.7.0
 
 ## Features
 - **Home**: header ("Total salary" + Settings pill), big animated total, progress bar + caption "Latest ₹X of ₹13,000 (87%)" (latest credit vs monthly gross from the company breakup)
-- **Import messages by sender**: chips HDFC Bank / SBI / ICICI Bank / Others open an import list of credit SMS from that sender (needs READ_SMS). User taps **Add** per message or **Add all**; nothing is auto-added because banks also send refunds/UPI credits.
+- **Import messages by sender**: "sender" = the payer named INSIDE the bank SMS (e.g. `... towards NEFT by Sender DKH MOTORS LLP, IFSC ...`), NOT the SMS sender ID. Chips are built from the user's inbox (one chip per payer found, most frequent first, plus "Other credits" for credits with no payer name). A chip opens an import list; the user taps **Add** per message or **Add all**. Nothing is auto-added because banks also send refunds/UPI credits. Each candidate card shows amount, date, bank + credited account (e.g. `Canara Bank • XXXXX12054`) and the message snippet. Needs READ_SMS.
 - **Paste salary SMS**: input box with clipboard icon, **Paste & add** (reads clipboard, saves in one tap) and **Add typed**; status line with check icon
 - **Latest / All history** pill tabs (with icons); entry cards: briefcase icon, amount, date, message snippet, **Remove** pill, ⋮ toggles the full message
 - **Settings** screen: company **salary breakup** (Monthly / Annually tabs) imported from the employer app screenshots - see `SalaryBreakup.kt`
@@ -22,33 +22,34 @@ Monthly: Basic 6,500; HRA 2,600; Conveyance Allowance 1,300; Special Allowance 6
 Annual: components x12 (Basic 78,000; HRA 31,200; Conveyance 15,600; Special 7,200; City Comp 24,000; Others 0) -> Regular salary 1,56,000 + Others 14,436 = My Salary 1,70,436.
 The 13,000 monthly gross drives the progress bar on Home.
 
-## How amount detection works (no AI, no bank-specific formats)
-`SalaryParser` is rule-based:
-1. `extractAmount`: regex finds a currency marker (`Rs`, `Rs.`, `INR`, `₹`) followed by a number (commas incl. 1,23,456.00 ok). Amounts within ~20 chars after balance words (`bal`, `avl`, `avail`, `limit`) are skipped. First remaining amount wins.
-2. `parseManual` (pasted text, lenient): rejects only debit-only messages.
-3. `parse` (silent start-up scan, strict): needs salary keyword AND credit keyword AND no debit keyword.
-4. `isCreditAlert` (import by sender): credited/deposited/received/salary words and no debit words (unless a salary word is present).
-Sender matching (`Sender` enum in `SmsInboxReader.kt`) is a case-insensitive contains on the SMS address (e.g. `VM-HDFCBK` contains `HDFC`). Others = every sender not matching the three banks.
-Limitation: a number with no Rs/INR/₹ marker is not detected.
+## How SMS parsing works (no AI, no bank-specific templates)
+`SalaryParser` is rule-based. Reference SMS the user gave (Canara Bank NEFT credit):
+`An amount of INR 11,314.00 has been credited to XXXXX12054 on 01/12/2026 towards NEFT by Sender DKH MOTORS LLP, IFSC FDRL0009001, Sender A/c XXXX7587, FEDERAL BANK, INFORMATION TECH, UTR FBPT263351790804, Total Avail. Bal INR 13669.18- Canara Bank`
+1. `extractAmount`: regex finds `Rs`/`Rs.`/`INR`/`₹` + number (commas incl. 1,23,456.00 ok). Amounts within ~20 chars after balance words (`bal`, `avl`, `avail`, `limit`) are skipped -> picks 11,314.00 and ignores the 13669.18 balance. First remaining amount wins.
+2. `details(text)` -> `SmsDetails(payer, bank, account)`: payer = text after `by Sender` up to `, IFSC` / `, Sender A/c` (-> `DKH MOTORS LLP`); bank = trailing `- <Name> Bank` (-> `Canara Bank`); account = value after `credited to` (-> `XXXXX12054`). These are derived on the fly from `rawMessage` (no stored fields, no data migration). The regexes were checked against the reference SMS with a Python equivalent; the Kotlin/Java versions were not run.
+3. `parseManual` (pasted text, lenient): rejects only debit-only messages.
+4. `parse` (silent start-up scan, strict): needs salary keyword AND credit keyword AND no debit keyword.
+5. `isCreditAlert` (import list): credited/deposited/received/salary words and no debit words (unless a salary word is present).
+Limitations: a number with no Rs/INR/₹ marker is not detected; the payer regex only knows the `by Sender <name>, IFSC|Sender A/c` wording (other banks/UPI formats fall under "Other credits" until a pattern is added to `payerPattern`).
 
 ## Architecture
 ```
 app/src/main/java/com/salarytracker/
 ├── MainActivity.kt          # edge-to-edge, SMS permission request, Compose entry
 ├── data/
-│   ├── SalaryEntry.kt, SalaryParser.kt (+ParseResult), SalaryRepository.kt
+│   ├── SalaryEntry.kt, SalaryParser.kt (+ParseResult, SmsDetails), SalaryRepository.kt
 │   ├── SalaryBreakup.kt     # static company breakup
 │   ├── SmsReceiver.kt       # live BroadcastReceiver (optional path)
-│   └── SmsInboxReader.kt    # scanInbox (strict) + scanBySender + Sender enum
+│   └── SmsInboxReader.kt    # scanInbox (strict, silent) + scanCredits (lenient, for import)
 └── ui/
-    ├── SalaryViewModel.kt   # entries, total, candidates, addFromText -> PasteOutcome
+    ├── SalaryViewModel.kt   # entries, total, credits, payers, addFromText -> PasteOutcome
     ├── Format.kt            # formatRupees (en-IN grouping), formatDate
     ├── theme/               # Color.kt, Theme.kt (outline = card border), Type.kt
     ├── components/          # BentoCard, HatchedProgress, PillTabs, PillButton, ScreenHeader
     └── screens/             # DashboardScreen (routes Home/Settings/Import via Crossfade), SettingsScreen, ImportScreen
 app/src/main/res/ (icon: drawable/ic_launcher_foreground.xml, mipmap-anydpi-v26/, values/colors.xml, strings.xml)
 ```
-Dependencies of note: `material-icons-extended` (icons), Compose BOM 2024.02.00, Kotlin 1.9.22 / Compose compiler 1.5.10, AGP 8.2.2.
+Dependencies of note: `material-icons-extended`, Compose BOM 2024.02.00, Kotlin 1.9.22 / Compose compiler 1.5.10, AGP 8.2.2.
 
 ## Build locally
 Open in Android Studio (Hedgehog+), sync, run.
@@ -72,17 +73,18 @@ No real keystore is ever committed. Generate with `keytool -genkey -v -keystore 
 
 ## Known issues
 - Amounts without a Rs/INR/₹ marker are not detected.
+- Payer detection only understands the `by Sender <name>, IFSC ...` wording seen so far.
 - Salary breakup is static (not editable in-app).
 - Silent start-up strict scan may re-add an entry the user removed if that SMS contains a salary keyword.
 - Progress bar is hatched (original spec); the user's mockup showed a solid bar - switch in `HatchedProgress.kt` if wanted.
 - Gradle wrapper jar isn't committed; CI installs Gradle directly.
 - Release APK in CI without secrets is unsigned.
 - Release numbering counts existing releases; deleting a release can cause a tag collision.
-- The authoring AI has no Android toolchain: code is verified only through the user's CI logs. v0.6.0 is a large UI change that has not been compiled yet - expect to read the next log.
+- The authoring AI has no Android toolchain: code is verified only through the user's CI logs. v0.6.0 and v0.7.0 UI changes have not been confirmed to compile - read the next log if the build is red.
 
 ## Remaining tasks
-- Confirm green build for 0.6.0 and check UI against the mockup
-- Optional: editable salary breakup, solid progress bar, drop SMS receiver/permission prompt
+- Confirm green build and check UI against the mockup
+- Optional: editable salary breakup, solid progress bar, more payer patterns (UPI/IMPS wording), drop SMS receiver
 - Export/share salary history
 
 ---
@@ -105,11 +107,15 @@ Maintain this documentation for every version so the next AI can continue develo
 
 Never overwrite useful previous handover information.
 
+### v0.7.0
+- User correction of v0.6.0: "Import messages by sender" must work by the PAYER named inside the SMS (example: `... by Sender DKH MOTORS LLP, IFSC ...`, bank = Canara Bank, credited account XXXXX12054), not by SMS sender ID (HDFC/SBI/ICICI chips were wrong).
+- Removed the `Sender` enum and `scanBySender`. Added `SmsDetails` + `SalaryParser.details()` (payer/bank/account regexes; verified on the reference SMS with Python), `SmsInboxReader.scanCredits()` (all lenient credit alerts, newest first, max 300 of newest 1500 SMS), `SalaryViewModel.credits/payers/loadCredits()`.
+- UI: Home import card now shows one chip per detected payer + "Other credits" (or a hint + "Allow SMS access" button when nothing is found); `Route.Import(payer: String?)`; `ImportScreen(viewModel, payer, onBack)` filters credits by payer (case-insensitive; null = no payer name) and each card shows bank + account line.
+- Files affected: SalaryParser.kt, SmsInboxReader.kt, SalaryViewModel.kt, DashboardScreen.kt, ImportScreen.kt, app/build.gradle.kts (0.7.0 / versionCode 10), README.md.
+- Tests: payer/bank/account/amount extraction checked with a Python regex equivalent against the reference SMS (payer DKH MOTORS LLP, bank Canara Bank, account XXXXX12054, amount 11,314.00, balance 13669.18 skipped). No Android build/run possible in the authoring session.
+
 ### v0.6.0
-- User request: (1) make the UI look like their mockup (image 1): header with "Total salary" + Settings pill, big total hero card with progress + "Latest ₹11,314 of ₹13,000 (87%)", "Import messages by sender" card with HDFC Bank / SBI / ICICI Bank / Others chips, paste card with clipboard icon, "Paste & add" / "Add typed" pill buttons with icons and a check-mark status line, Latest / All history pills with icons, entry cards with briefcase icon + Remove + ⋮; (2) import the company salary breakup from two screenshots (Salary Breakup monthly, My Pay annual) into the app.
-- Decisions: breakup stored as static data (`SalaryBreakup.kt`) and shown in a new Settings screen (Monthly/Annually tabs). Progress = latest credit / monthly gross (13,000) which reproduces the mockup's 87%. Import-by-sender shows a candidate list the user confirms (not auto-add) because bank credit SMS include non-salary credits. Kept hatched progress bar (original spec) although mockup bar looked solid. ⋮ toggles full message text (a DropdownMenu would add a Material shadow). Navigation is a simple `Crossfade` over a private `Route` sealed class with `BackHandler` (no navigation library). Added `material-icons-extended`; dark palette changed to neutral black (#0B0B0B/#161616) with `outline` as card border; edge-to-edge + `DeviceDefault.NoActionBar` theme.
-- Files affected: app/build.gradle.kts (0.6.0 / versionCode 9), AndroidManifest.xml (theme), MainActivity.kt (enableEdgeToEdge), theme/Color.kt, theme/Theme.kt, data/SalaryParser.kt (+isCreditAlert), data/SmsInboxReader.kt (+Sender, scanBySender), data/SalaryRepository.kt (addEntries also dedupes by raw text), data/SalaryBreakup.kt (new), ui/Format.kt (new), ui/SalaryViewModel.kt (candidates; removed month total/progress), components/BentoCard.kt, PillButton.kt, PillTabs.kt, ScreenHeader.kt (new), screens/DashboardScreen.kt, SettingsScreen.kt (new), ImportScreen.kt (new), README.md.
-- Tests: none (no Android toolchain in the authoring session). First CI run is the compile check.
+- Mockup UI (header + Settings pill, hero total, import card, paste card, Latest/All history pills, entry cards with briefcase/Remove/⋮) and company salary breakup in a Settings screen (`SalaryBreakup.kt`, static). Progress = latest credit / monthly gross 13,000 (reproduces the mockup's 87%). Navigation via `Crossfade` over a private `Route` sealed class + `BackHandler`. Added `material-icons-extended`, neutral black dark palette with `outline` card border, edge-to-edge + `DeviceDefault.NoActionBar`.
 
 ### v0.5.1
 - Fix from CI log: `PillButton.kt:49 Unresolved reference: padding` (missing import). Workflow itself ran fine; earlier "didn't run" reports were refresh/trigger issues (YAML validated).
@@ -118,7 +124,7 @@ Never overwrite useful previous handover information.
 - Releases numbered 1, 2, 3: tag = count of existing releases (`gh release list`) + 1, name `Release N` (run_number skips on failed runs).
 
 ### v0.4.0
-- Paste-to-add flow: `ParseResult`, `extractAmount`, lenient `parseManual`; `SalaryRepository.addManual/remove`; `SalaryViewModel.total/PasteOutcome/addFromText`; hero total, paste card, `PillButton`. User also asked how the app knows what an SMS looks like (see "How amount detection works").
+- Paste-to-add flow: `ParseResult`, `extractAmount`, lenient `parseManual`; `SalaryRepository.addManual/remove`; `SalaryViewModel.total/PasteOutcome/addFromText`; hero total, paste card, `PillButton`. User also asked how the app knows what an SMS looks like (see "How SMS parsing works").
 
 ### v0.3.0
 - Adaptive launcher icon: `mipmap-anydpi-v26/ic_launcher(.xml|_round.xml)`, `drawable/ic_launcher_foreground.xml`, `values/colors.xml` background `#1A1C16`, monochrome layer.

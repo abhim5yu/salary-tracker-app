@@ -1,6 +1,9 @@
 package com.salarytracker.ui.screens
 
+import android.Manifest
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateContentSize
@@ -69,7 +72,6 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.salarytracker.data.SalaryBreakup
 import com.salarytracker.data.SalaryEntry
-import com.salarytracker.data.Sender
 import com.salarytracker.ui.PasteOutcome
 import com.salarytracker.ui.SalaryViewModel
 import com.salarytracker.ui.components.BentoCard
@@ -85,7 +87,8 @@ import kotlin.math.roundToInt
 private sealed class Route {
     object Home : Route()
     object Settings : Route()
-    data class Import(val sender: Sender) : Route()
+    /** payer = sender name inside the SMS (e.g. employer); null = credits with no payer name. */
+    data class Import(val payer: String?) : Route()
 }
 
 @Composable
@@ -111,7 +114,7 @@ fun DashboardScreen(viewModel: SalaryViewModel = viewModel()) {
             Route.Settings -> SettingsScreen(onBack = { route = Route.Home })
             is Route.Import -> ImportScreen(
                 viewModel = viewModel,
-                sender = current.sender,
+                payer = current.payer,
                 onBack = { route = Route.Home }
             )
         }
@@ -122,16 +125,24 @@ fun DashboardScreen(viewModel: SalaryViewModel = viewModel()) {
 private fun HomeScreen(
     viewModel: SalaryViewModel,
     onOpenSettings: () -> Unit,
-    onOpenImport: (Sender) -> Unit
+    onOpenImport: (String?) -> Unit
 ) {
     val entries by viewModel.entries.collectAsState()
     val total by viewModel.total.collectAsState()
+    val credits by viewModel.credits.collectAsState()
+    val payers by viewModel.payers.collectAsState()
     var tabIndex by remember { mutableIntStateOf(0) }
     var input by remember { mutableStateOf("") }
     var message by remember { mutableStateOf<String?>(null) }
     var messageOk by remember { mutableStateOf(true) }
     var expandedKey by remember { mutableStateOf<String?>(null) }
     val clipboard = LocalClipboardManager.current
+
+    // Find the senders (payers) in the SMS inbox for the import card
+    LaunchedEffect(Unit) { viewModel.loadCredits() }
+    val smsLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) { viewModel.loadCredits() }
 
     // Count-up animation for the big total (Double-safe: animates a 0..1 fraction)
     var fromTotal by remember { mutableStateOf(0.0) }
@@ -231,7 +242,7 @@ private fun HomeScreen(
             }
         }
 
-        // ---- Import messages by sender ----
+        // ---- Import messages by sender (payer name found inside the SMS) ----
         item {
             BentoCard(modifier = Modifier.fillMaxWidth()) {
                 Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -250,7 +261,7 @@ private fun HomeScreen(
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                             Text(
-                                "Select bank/sender to fetch salary SMS",
+                                "Pick who paid you (e.g. your employer)",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.secondary
                             )
@@ -261,15 +272,50 @@ private fun HomeScreen(
                             tint = MaterialTheme.colorScheme.secondary
                         )
                     }
-                    Row(
-                        modifier = Modifier.horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Sender.values().forEach { s ->
+                    if (credits == null) {
+                        Text(
+                            "Looking for senders\u2026",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.secondary
+                        )
+                    } else if (payers.isEmpty()) {
+                        Text(
+                            "No sender found in your SMS yet. Allow SMS access, or just paste a message below.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.secondary
+                        )
+                        PillButton(
+                            text = "Allow SMS access",
+                            filled = false,
+                            onClick = {
+                                smsLauncher.launch(
+                                    arrayOf(
+                                        Manifest.permission.READ_SMS,
+                                        Manifest.permission.RECEIVE_SMS
+                                    )
+                                )
+                            },
+                            horizontalPadding = 18.dp,
+                            verticalPadding = 10.dp
+                        )
+                    } else {
+                        Row(
+                            modifier = Modifier.horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            payers.forEach { name ->
+                                PillButton(
+                                    text = name,
+                                    filled = false,
+                                    onClick = { onOpenImport(name) },
+                                    horizontalPadding = 18.dp,
+                                    verticalPadding = 10.dp
+                                )
+                            }
                             PillButton(
-                                text = s.label,
+                                text = "Other credits",
                                 filled = false,
-                                onClick = { onOpenImport(s) },
+                                onClick = { onOpenImport(null) },
                                 horizontalPadding = 18.dp,
                                 verticalPadding = 10.dp
                             )

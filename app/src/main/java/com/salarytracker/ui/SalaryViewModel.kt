@@ -7,7 +7,6 @@ import com.salarytracker.data.ParseResult
 import com.salarytracker.data.SalaryEntry
 import com.salarytracker.data.SalaryParser
 import com.salarytracker.data.SalaryRepository
-import com.salarytracker.data.Sender
 import com.salarytracker.data.SmsInboxReader
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -37,9 +36,29 @@ class SalaryViewModel(application: Application) : AndroidViewModel(application) 
         list.sumOf { it.amount }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0.0)
 
-    /** Import-by-sender results: null = still loading. */
-    private val _candidates = MutableStateFlow<List<SalaryEntry>?>(null)
-    val candidates: StateFlow<List<SalaryEntry>?> = _candidates
+    /** All credit SMS found in the inbox (null = not loaded yet). */
+    private val _credits = MutableStateFlow<List<SalaryEntry>?>(null)
+    val credits: StateFlow<List<SalaryEntry>?> = _credits
+
+    /** Distinct payer names ("Sender ..." in the SMS), most frequent first. */
+    val payers: StateFlow<List<String>> = _credits.map { list ->
+        (list ?: emptyList())
+            .mapNotNull { SalaryParser.details(it.rawMessage).payer }
+            .groupBy { it.uppercase() }
+            .values
+            .sortedByDescending { it.size }
+            .map { it.first() }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    fun loadCredits() {
+        viewModelScope.launch(Dispatchers.IO) {
+            _credits.value = try {
+                SmsInboxReader.scanCredits(getApplication())
+            } catch (e: Exception) {
+                emptyList()
+            }
+        }
+    }
 
     fun addFromText(text: String): PasteOutcome {
         return when (val result = SalaryParser.parseManual(text, System.currentTimeMillis())) {
@@ -48,17 +67,6 @@ class SalaryViewModel(application: Application) : AndroidViewModel(application) 
                 else PasteOutcome.Duplicate
             ParseResult.NoAmount -> PasteOutcome.NoAmount
             ParseResult.LooksLikeDebit -> PasteOutcome.LooksLikeDebit
-        }
-    }
-
-    fun loadCandidates(sender: Sender) {
-        _candidates.value = null
-        viewModelScope.launch(Dispatchers.IO) {
-            _candidates.value = try {
-                SmsInboxReader.scanBySender(getApplication(), sender)
-            } catch (e: Exception) {
-                emptyList()
-            }
         }
     }
 

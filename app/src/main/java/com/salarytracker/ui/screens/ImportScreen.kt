@@ -32,7 +32,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
-import com.salarytracker.data.Sender
+import com.salarytracker.data.SalaryParser
 import com.salarytracker.ui.SalaryViewModel
 import com.salarytracker.ui.components.BentoCard
 import com.salarytracker.ui.components.PillButton
@@ -41,18 +41,19 @@ import com.salarytracker.ui.formatDate
 import com.salarytracker.ui.formatRupees
 
 /**
- * Lists credit messages from one bank/sender; the user taps Add on the ones that are salary.
+ * Lists the credit SMS paid by one sender (payer), e.g. "DKH MOTORS LLP", or - when [payer] is null -
+ * credits where no payer name could be read. The user taps Add on the ones that are salary.
  * Nothing is added automatically here (a bank also sends refunds, UPI credits, etc).
  */
 @Composable
 fun ImportScreen(
     viewModel: SalaryViewModel,
-    sender: Sender,
+    payer: String?,
     onBack: () -> Unit
 ) {
     val context = LocalContext.current
     val entries by viewModel.entries.collectAsState()
-    val candidates by viewModel.candidates.collectAsState()
+    val credits by viewModel.credits.collectAsState()
 
     var hasPermission by remember {
         mutableStateOf(
@@ -67,26 +68,31 @@ fun ImportScreen(
             PackageManager.PERMISSION_GRANTED
     }
 
-    LaunchedEffect(sender, hasPermission) {
-        if (hasPermission) viewModel.loadCandidates(sender)
+    LaunchedEffect(hasPermission) {
+        if (hasPermission) viewModel.loadCredits()
     }
 
-    val list = candidates
+    val all = credits
+    val list = all?.filter {
+        val p = SalaryParser.details(it.rawMessage).payer
+        if (payer == null) p == null else p != null && p.equals(payer, ignoreCase = true)
+    }
     val savedRaw = entries.map { it.rawMessage.trim() }.toSet()
+    val title = "Import \u2022 " + (payer ?: "Other credits")
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(horizontal = 20.dp, vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        item { ScreenHeader(title = "Import \u2022 " + sender.label, onBack = onBack) }
+        item { ScreenHeader(title = title, onBack = onBack) }
 
         if (!hasPermission) {
             item {
                 BentoCard(modifier = Modifier.fillMaxWidth()) {
                     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                         Text(
-                            "Allow SMS access so the app can read messages from " + sender.label + ".",
+                            "Allow SMS access so the app can read your bank messages.",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.secondary
                         )
@@ -118,7 +124,7 @@ fun ImportScreen(
             item {
                 BentoCard(modifier = Modifier.fillMaxWidth()) {
                     Text(
-                        "No credit messages found from this sender.",
+                        "No credit messages found for this sender.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.secondary
                     )
@@ -153,6 +159,8 @@ fun ImportScreen(
 
             items(list) { c ->
                 val added = c.rawMessage.trim() in savedRaw
+                val d = SalaryParser.details(c.rawMessage)
+                val bankLine = listOfNotNull(d.bank ?: c.sender, d.account).joinToString(" \u2022 ")
                 BentoCard(modifier = Modifier.fillMaxWidth()) {
                     Row(verticalAlignment = Alignment.Top) {
                         Column(
@@ -165,7 +173,12 @@ fun ImportScreen(
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                             Text(
-                                formatDate(c.timestamp) + " \u2022 " + c.sender,
+                                formatDate(c.timestamp),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.secondary
+                            )
+                            Text(
+                                bankLine,
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.secondary
                             )
