@@ -4,12 +4,16 @@ import android.content.Context
 import android.provider.Telephony
 
 /**
- * One-time scan of the existing SMS inbox (used right after permission is granted)
+ * Scan of the existing SMS inbox (after permission is granted, and again when a sender is added)
  * so the user doesn't have to wait for a brand-new salary SMS to see their history.
  */
 object SmsInboxReader {
 
-    fun scanInbox(context: Context, limit: Int = 200): List<SalaryEntry> {
+    fun scanInbox(
+        context: Context,
+        limit: Int = 200,
+        senders: List<String> = emptyList()
+    ): List<SalaryEntry> {
         val results = mutableListOf<SalaryEntry>()
         val uri = Telephony.Sms.Inbox.CONTENT_URI
         val projection = arrayOf(
@@ -28,7 +32,7 @@ object SmsInboxReader {
                 val body = it.getString(bodyIdx) ?: continue
                 val address = it.getString(addressIdx) ?: "Unknown"
                 val date = it.getLong(dateIdx)
-                SalaryParser.parse(body, address, date)?.let { entry -> results.add(entry) }
+                SenderScanner.parse(body, address, date, senders)?.let { entry -> results.add(entry) }
             }
         }
         return results

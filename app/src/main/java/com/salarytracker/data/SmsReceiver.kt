@@ -11,12 +11,14 @@ class SmsReceiver : BroadcastReceiver() {
 
         val messages = Telephony.Sms.Intents.getMessagesFromIntent(intent)
         val repository = SalaryRepository.getInstance(context)
+        val senders = SettingsRepository.getInstance(context).senders.value
 
         val parsed = messages.mapNotNull { sms ->
-            SalaryParser.parse(
+            SenderScanner.parse(
                 message = sms.messageBody ?: return@mapNotNull null,
                 sender = sms.originatingAddress ?: "Unknown",
-                timestamp = sms.timestampMillis
+                timestamp = sms.timestampMillis,
+                senders = senders
             )
         }
 
