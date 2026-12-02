@@ -11,6 +11,9 @@ object SmsInboxReader {
         Telephony.Sms.DATE
     )
 
+    private fun normalize(text: String): String =
+        text.lowercase().replace(Regex("\\s+"), " ").trim()
+
     /** One-time strict scan (salary keyword required) used silently at app start. */
     fun scanInbox(context: Context, limit: Int = 200): List<SalaryEntry> {
         val results = mutableListOf<SalaryEntry>()
@@ -33,15 +36,19 @@ object SmsInboxReader {
     }
 
     /**
-     * Every credit alert in the newest [scanLimit] inbox messages (newest first), parsed leniently.
-     * The UI groups them by payer (the "Sender ..." name inside the SMS, e.g. the employer) and the
-     * user confirms which ones are salary, because banks also send refunds, UPI credits, etc.
+     * Credit messages that mention [sender] (the name the user typed, matched case-insensitively
+     * anywhere in the SMS body or SMS address). Newest first, duplicates (same UTR / same text)
+     * collapsed. The user then taps an amount to import it.
      */
-    fun scanCredits(
+    fun scanForSender(
         context: Context,
-        scanLimit: Int = 1500,
-        maxResults: Int = 300
+        sender: String,
+        scanLimit: Int = 3000,
+        maxResults: Int = 200
     ): List<SalaryEntry> {
+        val needle = normalize(sender)
+        if (needle.isEmpty()) return emptyList()
+
         val results = mutableListOf<SalaryEntry>()
         val cursor = context.contentResolver.query(
             Telephony.Sms.Inbox.CONTENT_URI, projection, null, null,
@@ -55,6 +62,7 @@ object SmsInboxReader {
                 val body = it.getString(bodyIdx) ?: continue
                 val address = it.getString(addressIdx) ?: "Unknown"
                 val date = it.getLong(dateIdx)
+                if (!normalize(body).contains(needle) && !normalize(address).contains(needle)) continue
                 if (!SalaryParser.isCreditAlert(body)) continue
                 val parsed = SalaryParser.parseManual(body, date)
                 if (parsed is ParseResult.Found) {
@@ -62,6 +70,6 @@ object SmsInboxReader {
                 }
             }
         }
-        return results
+        return results.distinctBy { SalaryParser.dedupKey(it.rawMessage) }
     }
 }

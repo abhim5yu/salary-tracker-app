@@ -46,6 +46,24 @@ object SalaryParser {
         Pattern.CASE_INSENSITIVE or Pattern.DOTALL
     )
 
+    // Transaction reference: "UTR FBPT263351790804", "RRN: 123456789012", "Ref No 4123456789012"
+    private val referencePattern = Pattern.compile(
+        "\\b(?:utr|rrn|ref\\.?\\s*no\\.?)[^A-Za-z0-9]{0,3}([A-Za-z0-9]{8,})",
+        Pattern.CASE_INSENSITIVE
+    )
+
+    /**
+     * Identity of a transaction, used to avoid duplicates: the UTR/RRN/Ref number when the SMS has one
+     * (so the same transfer reported by two different messages counts once), otherwise the normalized text.
+     */
+    fun dedupKey(text: String): String {
+        val matcher = referencePattern.matcher(text)
+        if (matcher.find()) {
+            return "ref:" + (matcher.group(1) ?: "").uppercase()
+        }
+        return "raw:" + text.lowercase().replace(Regex("\\s+"), " ").trim()
+    }
+
     /** First currency amount that is not a balance/limit figure. Handles 1,23,456.00 style grouping. */
     fun extractAmount(message: String): Double? {
         val matcher = amountPattern.matcher(message)

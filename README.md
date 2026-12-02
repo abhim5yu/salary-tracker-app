@@ -1,29 +1,28 @@
 # Salary Tracker
 
-Pure Kotlin + Jetpack Compose Android app. Copy-paste a salary SMS (or import credit SMS by who paid you),
+Pure Kotlin + Jetpack Compose Android app. Copy-paste a salary SMS (or import credit SMS from a sender you add),
 the app finds the amount, saves it, and shows the running total in big text at the top. Soft Bento UI.
 
-**Version:** 0.7.1
+**Version:** 0.8.0
 
 ## Features
 - **Home**: header ("Total salary" + Settings pill), big animated total, progress bar + caption "Latest ₹X of ₹13,000 (87%)" (latest credit vs monthly gross from the company breakup)
-- **Import messages by sender**: "sender" = the payer named INSIDE the bank SMS (e.g. `... towards NEFT by Sender DKH MOTORS LLP, IFSC ...`), NOT the SMS sender ID. Chips are built from the user's inbox (one chip per payer found, most frequent first, plus "Other credits" for credits with no payer name). A chip opens an import list; the user taps **Add** per message or **Add all**. Nothing is auto-added because banks also send refunds/UPI credits. Each candidate card shows amount, date, bank + credited account (e.g. `Canara Bank • XXXXX12054`) and the message snippet. Needs READ_SMS.
+- **Import messages by sender (manual, no presets, no auto-detection)**: the user taps **Add sender**, types a name (e.g. their employer "DKH MOTORS LLP") and **Save**. The name becomes a chip (saved in SharedPreferences, `SenderRepository`). Tapping the chip opens the import screen, which scans the SMS inbox (newest 3000) for **credit** messages whose body or address CONTAINS that text (case-insensitive, whitespace-normalized). The user **taps a card / its amount to import it** (or **Add all**). Imported and already-saved messages disappear from the list (a small "N already added (hidden)" note shows how many). "Remove sender" at the bottom deletes the chip. Needs READ_SMS (asked inside the import screen if missing).
+- **No duplicates**: identity of a transaction = `SalaryParser.dedupKey` = the UTR / RRN / "Ref No" number if the SMS has one, otherwise the normalized message text. Used when listing candidates (collapsed), when importing, when pasting, and by the silent auto-scan; so the same transfer is never shown or saved twice, even if it arrives as two different SMS texts with the same UTR.
 - **Paste salary SMS**: input box with clipboard icon, **Paste & add** (reads clipboard, saves in one tap) and **Add typed**; status line with check icon
 - **Latest / All history** pill tabs (with icons); entry cards: briefcase icon, amount, date, message snippet, **Remove** pill, ⋮ toggles the full message
 - **Settings** screen: company **salary breakup** (Monthly / Annually tabs) imported from the employer app screenshots - see `SalaryBreakup.kt`
-- Duplicate protection by message text, local-only storage (SharedPreferences + JSON), no backend
+- Local-only storage (SharedPreferences + JSON), no backend
 - Soft Bento UI: rounded 28dp cards with hairline border, pill controls, neon-lime accent, hatched animated progress bar, flat (no drop/inset shadow), edge-to-edge dark/light
-- Animations: spring press-scale, count-up total, progress fill, pill color transitions, screen crossfade, list/message enter-exit
+- Animations: spring press-scale, count-up total, progress fill, pill color transitions, screen crossfade, list/message/sender-field enter-exit
 - Adaptive launcher icon (vector)
 - **Auto build + auto release** via GitHub Actions on every push to `main`; releases numbered 1, 2, 3...
 
-## APK signing (IMPORTANT - why "App not installed" happened)
-Android only updates an installed app if the new APK is signed with the SAME key. Before v0.7.1 the CI debug APK was signed with the runner's auto-generated debug key, and every CI run is a brand-new VM, so every build had a different signature -> update failed with "App not installed".
-Now:
-- **Debug APK (`app-debug.apk`) - the one to install**: signed with a fixed, NON-secret key committed as `keystore/debug.jks.b64` (base64 of `debug.jks`, PKCS12, alias `androiddebugkey`, password `android`). CI decodes it to `keystore/debug.jks`; `app/build.gradle.kts` uses it for the `debug` build type when the file exists. All CI debug builds from 0.7.1 on update each other.
-- **Release APK (`app-release*.apk`)**: signed with the user's private key only if the repo secrets `KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD` are set; otherwise it is unsigned. It has a DIFFERENT signature from the debug APK, so never switch between debug and release installs without uninstalling first. Release also has R8 minify enabled and has never been run on a device.
-- Local Android Studio builds use Android Studio's own debug key (different again) -> uninstall before switching between a Studio install and a CI APK.
-- One-time cost: an app installed from a pre-0.7.1 APK has a different signature, so it must be uninstalled once (saved entries are lost; re-add by paste or import).
+## APK signing (why "App not installed" happened)
+Android only updates an installed app if the new APK is signed with the SAME key. Before v0.7.1 every CI run generated a new random debug key (fresh VM), so updates failed.
+- **Debug APK (`app-debug.apk`) - the one to install**: signed with a fixed, NON-secret key committed as `keystore/debug.jks.b64` (base64 of `debug.jks`, PKCS12, alias `androiddebugkey`, password `android`). CI decodes it; `app/build.gradle.kts` applies it to the `debug` build type when the file exists.
+- **Release APK**: signed with the user's private key only if repo secrets `KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD` are set; otherwise unsigned. Different signature from debug -> never switch between them without uninstalling. R8 minify enabled, never run on a device.
+- Local Android Studio builds use Studio's own debug key -> uninstall before switching between a Studio install and a CI APK.
 
 ## Salary breakup data (static, edit in `data/SalaryBreakup.kt`)
 Monthly: Basic 6,500; HRA 2,600; Conveyance Allowance 1,300; Special Allowance 600; City Compensatory Allowance 2,000 -> Sub Total 13,000. Deductions: PF Employee 780, ESI Employee 98 -> 878. Net Pay 12,122.
@@ -33,12 +32,13 @@ The 13,000 monthly gross drives the progress bar on Home.
 ## How SMS parsing works (no AI, no bank-specific templates)
 `SalaryParser` is rule-based. Reference SMS the user gave (Canara Bank NEFT credit):
 `An amount of INR 11,314.00 has been credited to XXXXX12054 on 01/12/2026 towards NEFT by Sender DKH MOTORS LLP, IFSC FDRL0009001, Sender A/c XXXX7587, FEDERAL BANK, INFORMATION TECH, UTR FBPT263351790804, Total Avail. Bal INR 13669.18- Canara Bank`
-1. `extractAmount`: regex finds `Rs`/`Rs.`/`INR`/`₹` + number (commas incl. 1,23,456.00 ok). Amounts within ~20 chars after balance words (`bal`, `avl`, `avail`, `limit`) are skipped -> picks 11,314.00 and ignores the 13669.18 balance. First remaining amount wins.
-2. `details(text)` -> `SmsDetails(payer, bank, account)`: payer = text after `by Sender` up to `, IFSC` / `, Sender A/c` (-> `DKH MOTORS LLP`); bank = trailing `- <Name> Bank` (-> `Canara Bank`); account = value after `credited to` (-> `XXXXX12054`). Derived on the fly from `rawMessage` (no stored fields, no data migration). Regexes were checked against the reference SMS with a Python equivalent.
-3. `parseManual` (pasted text, lenient): rejects only debit-only messages.
-4. `parse` (silent start-up scan, strict): needs salary keyword AND credit keyword AND no debit keyword.
-5. `isCreditAlert` (import list): credited/deposited/received/salary words and no debit words (unless a salary word is present).
-Limitations: a number with no Rs/INR/₹ marker is not detected; the payer regex only knows the `by Sender <name>, IFSC|Sender A/c` wording (other formats fall under "Other credits" until a pattern is added to `payerPattern`).
+1. `extractAmount`: regex finds `Rs`/`Rs.`/`INR`/`₹` + number (commas incl. 1,23,456.00 ok). Amounts within ~20 chars after balance words (`bal`, `avl`, `avail`, `limit`) are skipped -> picks 11,314.00, ignores the 13669.18 balance.
+2. `details(text)` -> `SmsDetails(payer, bank, account)`: used only to DISPLAY bank + account on import cards (payer is no longer used for chips). bank = trailing `- <Name> Bank`; account = value after `credited to`.
+3. `dedupKey(text)`: see "No duplicates" (UTR/RRN/Ref No regex `\b(?:utr|rrn|ref\.?\s*no\.?)[^A-Za-z0-9]{0,3}([A-Za-z0-9]{8,})`, tested with a Python equivalent on the reference SMS, a UPI Ref No, an RRN, and a refund sentence that must NOT match).
+4. `parseManual` (pasted text, lenient): rejects only debit-only messages.
+5. `parse` (silent start-up scan, strict): needs salary keyword AND credit keyword AND no debit keyword.
+6. `isCreditAlert` (import list): credited/deposited/received/salary words and no debit words (unless a salary word is present).
+Limitation: a number with no Rs/INR/₹ marker is not detected.
 
 ## Architecture
 ```
@@ -46,11 +46,12 @@ app/src/main/java/com/salarytracker/
 ├── MainActivity.kt          # edge-to-edge, SMS permission request, Compose entry
 ├── data/
 │   ├── SalaryEntry.kt, SalaryParser.kt (+ParseResult, SmsDetails), SalaryRepository.kt
+│   ├── SenderRepository.kt  # user-typed sender names (SharedPreferences JSON)
 │   ├── SalaryBreakup.kt     # static company breakup
-│   ├── SmsReceiver.kt       # live BroadcastReceiver (optional path)
-│   └── SmsInboxReader.kt    # scanInbox (strict, silent) + scanCredits (lenient, for import)
+│   ├── SmsReceiver.kt       # live BroadcastReceiver (optional path, strict rules)
+│   └── SmsInboxReader.kt    # scanInbox (strict, silent) + scanForSender (lenient, for import)
 └── ui/
-    ├── SalaryViewModel.kt   # entries, total, credits, payers, addFromText -> PasteOutcome
+    ├── SalaryViewModel.kt   # entries, total, senders, candidates, addFromText -> PasteOutcome
     ├── Format.kt            # formatRupees (en-IN grouping), formatDate
     ├── theme/               # Color.kt, Theme.kt (outline = card border), Type.kt
     ├── components/          # BentoCard, HatchedProgress, PillTabs, PillButton, ScreenHeader
@@ -82,18 +83,18 @@ No private keystore is ever committed (the shared debug key is intentionally pub
 
 ## Known issues
 - Amounts without a Rs/INR/₹ marker are not detected.
-- Payer detection only understands the `by Sender <name>, IFSC ...` wording seen so far.
+- Sender match is plain "contains" text (a very short name like "DK" will match unrelated messages; credits only).
 - Salary breakup is static (not editable in-app).
-- Silent start-up strict scan may re-add an entry the user removed if that SMS contains a salary keyword.
+- The silent start-up strict scan (needs the word "salary") and the SMS receiver still auto-add matching messages; the user asked for manual control of senders but did not ask to remove these, so they were left untouched. Removing them is a one-line change (`MainActivity` LaunchedEffect + manifest receiver) if wanted.
 - Progress bar is hatched (original spec); the user's mockup showed a solid bar - switch in `HatchedProgress.kt` if wanted.
 - Gradle wrapper jar isn't committed; CI installs Gradle directly.
 - Release APK never run on device; R8 minify could break something.
 - Release numbering counts existing releases; deleting a release can cause a tag collision.
-- The authoring AI has no Android toolchain: code is verified only through the user's CI logs and screenshots. The user's install of 0.7.0 built fine (screenshot showed the app icon) but failed to update with "App not installed" (signature mismatch, fixed in 0.7.1).
+- The authoring AI has no Android toolchain: code is verified only through the user's CI logs and screenshots. v0.7.0 and earlier built and installed on the user's phone; 0.8.0 is not yet confirmed.
 
 ## Remaining tasks
-- Confirm 0.7.1 installs over itself on the next build (2 consecutive debug APKs must update each other)
-- Optional: editable salary breakup, solid progress bar, more payer patterns (UPI/IMPS wording), drop SMS receiver
+- Confirm 0.8.0 builds and the sender flow works on a real inbox
+- Optional: editable salary breakup, solid progress bar, remove silent auto-scan/receiver
 - Export/share salary history
 
 ---
@@ -116,21 +117,21 @@ Maintain this documentation for every version so the next AI can continue develo
 
 Never overwrite useful previous handover information.
 
+### v0.8.0
+- User feedback on 0.7.x (screenshot showed an auto-detected chip "NATIONAL SKILL DEVELOPMENT COR" and a ">" arrow on the import card): (1) no presets / no auto-detected senders - the user adds sender names manually; (2) remove the confusing ">" arrow (it was a decorative `ChevronRight`, not a button); (3) after adding a sender, show THAT name as the chip; tapping it checks the SMS for that sender and lists the money; tapping the money imports it automatically; (4) avoid importing or showing duplicates.
+- Implemented: `SenderRepository` (persisted user senders); removed payer auto-detection (`credits`, `payers`, `loadCredits`, `scanCredits`) and the `ChevronRight`; Home import card = title + chips (user senders) + "Add sender" pill that reveals an inline text field with Save/Cancel; `SmsInboxReader.scanForSender()`; `ImportScreen(viewModel, sender, onBack)` with tap-to-import cards, "Add all", hidden already-added messages + count, "Remove sender"; `SalaryViewModel.senders/addSender/removeSender/candidates/loadCandidates/clearCandidates`; `Route.Import(sender: String)`.
+- Duplicates: new `SalaryParser.dedupKey` (UTR/RRN/Ref No else normalized text); `SalaryRepository.addManual/addEntries` and the import list use it.
+- Files affected: SenderRepository.kt (new), SalaryParser.kt, SmsInboxReader.kt, SalaryRepository.kt, SalaryViewModel.kt, DashboardScreen.kt, ImportScreen.kt, app/build.gradle.kts (0.8.0 / versionCode 12), README.md.
+- Tests: UTR/RRN/Ref-No regex checked with a Python equivalent (reference SMS -> FBPT263351790804; UPI Ref No; RRN; refund sentence -> no match). No Android build/run possible in the authoring session.
+
 ### v0.7.1
-- Bug: user could not update the app: Android showed "App not installed" when installing `app-debug (5).apk` over the existing install (even after the user added signing keys as repo secrets).
-- Root cause: signature mismatch. The CI debug APK used the auto-generated `~/.android/debug.keystore` of the GitHub runner; every run is a fresh VM so every build had a different debug signature. The user's secrets only affect the release APK (not the debug one they were installing).
-- Fix: generated a fixed non-secret debug keystore (PKCS12, alias `androiddebugkey`, storepass/keypass `android`), committed its base64 as `keystore/debug.jks.b64`; workflow step "Decode shared debug keystore" writes `keystore/debug.jks`; `app/build.gradle.kts` adds signing config `sharedDebug` and applies it to the `debug` build type when `keystore/debug.jks` exists. `.gitignore` already ignores `keystore/*.jks` (the b64 file is not ignored).
-- User must uninstall the old app ONCE (different signature) and install the new `app-debug.apk`; entries are lost (local storage), re-add via paste/import. After that, updates work.
-- Files affected: `keystore/debug.jks.b64` (new), `.github/workflows/release.yml`, `app/build.gradle.kts` (0.7.1 / versionCode 11), `README.md`.
-- Tests: keystore generated and base64-encoded in the authoring sandbox with `keytool`; not built or installed there (no Android toolchain).
+- Bug: "App not installed" when updating. Root cause: CI debug APK signed with a different random debug key on every run. Fix: fixed non-secret debug keystore committed as `keystore/debug.jks.b64`, decoded by the workflow, applied to the `debug` build type (`sharedDebug` signing config). Required a one-time uninstall.
 
 ### v0.7.0
-- User correction of v0.6.0: "Import messages by sender" must work by the PAYER named inside the SMS (example: `... by Sender DKH MOTORS LLP, IFSC ...`, bank = Canara Bank, credited account XXXXX12054), not by SMS sender ID.
-- Removed `Sender` enum / `scanBySender`. Added `SmsDetails` + `SalaryParser.details()`, `SmsInboxReader.scanCredits()`, `SalaryViewModel.credits/payers/loadCredits()`; Home chips per payer + "Other credits"; `Route.Import(payer: String?)`; `ImportScreen(viewModel, payer, onBack)`.
-- Tests: payer/bank/account/amount extraction checked with a Python regex equivalent against the reference SMS.
+- Import by payer named inside the SMS (`by Sender ...`) with chips auto-detected from the inbox (replaced in 0.8.0 by manual senders). Added `SmsDetails`/`SalaryParser.details()` (still used to show bank + account on import cards).
 
 ### v0.6.0
-- Mockup UI (header + Settings pill, hero total, import card, paste card, Latest/All history pills, entry cards with briefcase/Remove/⋮) and company salary breakup in a Settings screen (`SalaryBreakup.kt`, static). Progress = latest credit / monthly gross 13,000 (reproduces the mockup's 87%). Navigation via `Crossfade` over a private `Route` sealed class + `BackHandler`. Added `material-icons-extended`, neutral black dark palette with `outline` card border, edge-to-edge + `DeviceDefault.NoActionBar`.
+- Mockup UI (header + Settings pill, hero total, import card, paste card, Latest/All history pills, entry cards with briefcase/Remove/⋮) and company salary breakup in a Settings screen (`SalaryBreakup.kt`, static). Progress = latest credit / monthly gross 13,000. Navigation via `Crossfade` over a private `Route` sealed class + `BackHandler`. Added `material-icons-extended`, neutral black dark palette with `outline` card border, edge-to-edge + `DeviceDefault.NoActionBar`.
 
 ### v0.5.1
 - Fix from CI log: `PillButton.kt:49 Unresolved reference: padding` (missing import).

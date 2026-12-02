@@ -9,7 +9,8 @@ import org.json.JSONObject
 
 /**
  * Lightweight persistence via SharedPreferences + JSON (no extra DB dependency needed
- * for a single-list dataset).
+ * for a single-list dataset). Duplicates are detected with [SalaryParser.dedupKey]
+ * (UTR/RRN/Ref number, else normalized message text).
  */
 class SalaryRepository(context: Context) {
 
@@ -29,11 +30,12 @@ class SalaryRepository(context: Context) {
         }
     }
 
-    /** Returns false if the exact same message text was already saved. */
+    /** Returns false if the same transaction/message is already saved. */
     fun addManual(entry: SalaryEntry): Boolean {
+        val key = SalaryParser.dedupKey(entry.rawMessage)
         var added = false
         _entries.update { current ->
-            if (current.any { it.rawMessage.trim() == entry.rawMessage.trim() }) {
+            if (current.any { SalaryParser.dedupKey(it.rawMessage) == key }) {
                 added = false
                 current
             } else {
@@ -59,10 +61,13 @@ class SalaryRepository(context: Context) {
     fun addEntries(newEntries: List<SalaryEntry>) {
         _entries.update { current ->
             val existingKeys = current.map { it.timestamp to it.amount }.toSet()
-            val existingRaw = current.map { it.rawMessage.trim() }.toSet()
-            val fresh = newEntries.filter {
-                (it.timestamp to it.amount) !in existingKeys && it.rawMessage.trim() !in existingRaw
-            }
+            val existingDedup = current.map { SalaryParser.dedupKey(it.rawMessage) }.toSet()
+            val fresh = newEntries
+                .filter {
+                    (it.timestamp to it.amount) !in existingKeys &&
+                        SalaryParser.dedupKey(it.rawMessage) !in existingDedup
+                }
+                .distinctBy { SalaryParser.dedupKey(it.rawMessage) }
             val sorted = (current + fresh).sortedByDescending { it.timestamp }
             persist(sorted)
             sorted

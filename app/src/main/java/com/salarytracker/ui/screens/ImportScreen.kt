@@ -4,6 +4,12 @@ import android.Manifest
 import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -11,15 +17,18 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -29,6 +38,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
@@ -39,21 +49,23 @@ import com.salarytracker.ui.components.PillButton
 import com.salarytracker.ui.components.ScreenHeader
 import com.salarytracker.ui.formatDate
 import com.salarytracker.ui.formatRupees
+import com.salarytracker.ui.theme.NeonLime
 
 /**
- * Lists the credit SMS paid by one sender (payer), e.g. "DKH MOTORS LLP", or - when [payer] is null -
- * credits where no payer name could be read. The user taps Add on the ones that are salary.
- * Nothing is added automatically here (a bank also sends refunds, UPI credits, etc).
+ * Shows the credit SMS that mention [sender] (a name the user typed in). Tap a card (the amount) to
+ * import it. Messages that are already in the app are hidden, and duplicate messages (same UTR/text)
+ * are collapsed, so nothing is shown or imported twice.
  */
 @Composable
 fun ImportScreen(
     viewModel: SalaryViewModel,
-    payer: String?,
+    sender: String,
     onBack: () -> Unit
 ) {
     val context = LocalContext.current
     val entries by viewModel.entries.collectAsState()
-    val credits by viewModel.credits.collectAsState()
+    val candidates by viewModel.candidates.collectAsState()
+    var message by remember { mutableStateOf<String?>(null) }
 
     var hasPermission by remember {
         mutableStateOf(
@@ -68,31 +80,57 @@ fun ImportScreen(
             PackageManager.PERMISSION_GRANTED
     }
 
-    LaunchedEffect(hasPermission) {
-        if (hasPermission) viewModel.loadCredits()
+    LaunchedEffect(sender, hasPermission) {
+        if (hasPermission) viewModel.loadCandidates(sender)
+    }
+    DisposableEffect(Unit) {
+        onDispose { viewModel.clearCandidates() }
     }
 
-    val all = credits
-    val list = all?.filter {
-        val p = SalaryParser.details(it.rawMessage).payer
-        if (payer == null) p == null else p != null && p.equals(payer, ignoreCase = true)
-    }
-    val savedRaw = entries.map { it.rawMessage.trim() }.toSet()
-    val title = "Import \u2022 " + (payer ?: "Other credits")
+    val list = candidates
+    val savedKeys = entries.map { SalaryParser.dedupKey(it.rawMessage) }.toSet()
+    val visible = list?.filter { SalaryParser.dedupKey(it.rawMessage) !in savedKeys }
+    val hidden = if (list != null && visible != null) list.size - visible.size else 0
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(horizontal = 20.dp, vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        item { ScreenHeader(title = title, onBack = onBack) }
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                ScreenHeader(title = sender, onBack = onBack)
+                AnimatedVisibility(
+                    visible = message != null,
+                    enter = fadeIn(tween(250)) + expandVertically(tween(250)),
+                    exit = fadeOut(tween(200)) + shrinkVertically(tween(200))
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.CheckCircle,
+                            contentDescription = null,
+                            tint = NeonLime,
+                            modifier = Modifier.size(28.dp)
+                        )
+                        Text(
+                            text = message.orEmpty(),
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = MaterialTheme.colorScheme.onBackground
+                        )
+                    }
+                }
+            }
+        }
 
         if (!hasPermission) {
             item {
                 BentoCard(modifier = Modifier.fillMaxWidth()) {
                     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                         Text(
-                            "Allow SMS access so the app can read your bank messages.",
+                            "Allow SMS access so the app can look for messages from this sender.",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.secondary
                         )
@@ -110,29 +148,31 @@ fun ImportScreen(
                     }
                 }
             }
-        } else if (list == null) {
+        } else if (list == null || visible == null) {
             item {
                 BentoCard(modifier = Modifier.fillMaxWidth()) {
                     Text(
-                        "Reading messages\u2026",
+                        "Checking your messages\u2026",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.secondary
                     )
                 }
             }
-        } else if (list.isEmpty()) {
+        } else if (visible.isEmpty()) {
             item {
                 BentoCard(modifier = Modifier.fillMaxWidth()) {
                     Text(
-                        "No credit messages found for this sender.",
+                        text = if (hidden > 0) {
+                            "All " + hidden + " message(s) from this sender are already added."
+                        } else {
+                            "No credit messages found that mention \"" + sender + "\"."
+                        },
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.secondary
                     )
                 }
             }
         } else {
-            val pending = list.filter { it.rawMessage.trim() !in savedRaw }
-
             item {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -140,28 +180,34 @@ fun ImportScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "Tap Add on your salary credits",
+                        text = "Tap an amount to add it",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.secondary,
                         modifier = Modifier.weight(1f)
                     )
-                    if (pending.isNotEmpty()) {
-                        PillButton(
-                            text = "Add all (" + pending.size + ")",
-                            icon = Icons.Rounded.Add,
-                            onClick = { viewModel.addImportedAll(pending) },
-                            horizontalPadding = 18.dp,
-                            verticalPadding = 10.dp
-                        )
-                    }
+                    PillButton(
+                        text = "Add all (" + visible.size + ")",
+                        icon = Icons.Rounded.Add,
+                        onClick = {
+                            viewModel.addImportedAll(visible)
+                            message = "Added " + visible.size + " message(s)"
+                        },
+                        horizontalPadding = 18.dp,
+                        verticalPadding = 10.dp
+                    )
                 }
             }
 
-            items(list) { c ->
-                val added = c.rawMessage.trim() in savedRaw
+            items(visible, key = { SalaryParser.dedupKey(it.rawMessage) }) { c ->
                 val d = SalaryParser.details(c.rawMessage)
                 val bankLine = listOfNotNull(d.bank ?: c.sender, d.account).joinToString(" \u2022 ")
-                BentoCard(modifier = Modifier.fillMaxWidth()) {
+                BentoCard(
+                    modifier = Modifier.fillMaxWidth(),
+                    onClick = {
+                        viewModel.addImported(c)
+                        message = "Added " + formatRupees(c.amount)
+                    }
+                ) {
                     Row(verticalAlignment = Alignment.Top) {
                         Column(
                             modifier = Modifier.weight(1f),
@@ -170,7 +216,8 @@ fun ImportScreen(
                             Text(
                                 formatRupees(c.amount),
                                 style = MaterialTheme.typography.titleMedium,
-                                color = MaterialTheme.colorScheme.onSurface
+                                fontWeight = FontWeight.Bold,
+                                color = NeonLime
                             )
                             Text(
                                 formatDate(c.timestamp),
@@ -191,17 +238,38 @@ fun ImportScreen(
                             )
                         }
                         Spacer(Modifier.width(10.dp))
-                        PillButton(
-                            text = if (added) "Added" else "Add",
-                            icon = if (added) Icons.Rounded.CheckCircle else null,
-                            filled = !added,
-                            onClick = { if (!added) viewModel.addImported(c) },
-                            horizontalPadding = 16.dp,
-                            verticalPadding = 9.dp
+                        Icon(
+                            imageVector = Icons.Rounded.Add,
+                            contentDescription = "Add",
+                            tint = NeonLime,
+                            modifier = Modifier.size(28.dp)
                         )
                     }
                 }
             }
+
+            if (hidden > 0) {
+                item {
+                    Text(
+                        text = hidden.toString() + " already added (hidden)",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.secondary
+                    )
+                }
+            }
+        }
+
+        item {
+            PillButton(
+                text = "Remove sender",
+                filled = false,
+                onClick = {
+                    viewModel.removeSender(sender)
+                    onBack()
+                },
+                horizontalPadding = 18.dp,
+                verticalPadding = 10.dp
+            )
         }
     }
 }

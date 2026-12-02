@@ -7,6 +7,7 @@ import com.salarytracker.data.ParseResult
 import com.salarytracker.data.SalaryEntry
 import com.salarytracker.data.SalaryParser
 import com.salarytracker.data.SalaryRepository
+import com.salarytracker.data.SenderRepository
 import com.salarytracker.data.SmsInboxReader
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -26,6 +27,7 @@ sealed class PasteOutcome {
 class SalaryViewModel(application: Application) : AndroidViewModel(application) {
 
     private val repository = SalaryRepository.getInstance(application)
+    private val senderRepository = SenderRepository.getInstance(application)
 
     val entries: StateFlow<List<SalaryEntry>> = repository.entries.stateIn(
         viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList()
@@ -36,28 +38,30 @@ class SalaryViewModel(application: Application) : AndroidViewModel(application) 
         list.sumOf { it.amount }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0.0)
 
-    /** All credit SMS found in the inbox (null = not loaded yet). */
-    private val _credits = MutableStateFlow<List<SalaryEntry>?>(null)
-    val credits: StateFlow<List<SalaryEntry>?> = _credits
+    /** Sender names the user typed in by hand. */
+    val senders: StateFlow<List<String>> = senderRepository.senders
 
-    /** Distinct payer names ("Sender ..." in the SMS), most frequent first. */
-    val payers: StateFlow<List<String>> = _credits.map { list ->
-        (list ?: emptyList())
-            .mapNotNull { SalaryParser.details(it.rawMessage).payer }
-            .groupBy { it.uppercase() }
-            .values
-            .sortedByDescending { it.size }
-            .map { it.first() }
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    fun addSender(name: String): Boolean = senderRepository.add(name)
 
-    fun loadCredits() {
+    fun removeSender(name: String) = senderRepository.remove(name)
+
+    /** Credit SMS matching the opened sender (null = still loading / nothing opened). */
+    private val _candidates = MutableStateFlow<List<SalaryEntry>?>(null)
+    val candidates: StateFlow<List<SalaryEntry>?> = _candidates
+
+    fun loadCandidates(sender: String) {
+        _candidates.value = null
         viewModelScope.launch(Dispatchers.IO) {
-            _credits.value = try {
-                SmsInboxReader.scanCredits(getApplication())
+            _candidates.value = try {
+                SmsInboxReader.scanForSender(getApplication(), sender)
             } catch (e: Exception) {
                 emptyList()
             }
         }
+    }
+
+    fun clearCandidates() {
+        _candidates.value = null
     }
 
     fun addFromText(text: String): PasteOutcome {
