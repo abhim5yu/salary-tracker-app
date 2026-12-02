@@ -3,15 +3,15 @@
 Pure Kotlin + Jetpack Compose Android app. Copy-paste a salary SMS (or import credit SMS from a sender you add),
 the app finds the amount, saves it, and shows the running total in big text at the top. Soft Bento UI.
 
-**Version:** 0.8.0
+**Version:** 0.9.0
 
 ## Features
-- **Home**: header ("Total salary" + Settings pill), big animated total, progress bar + caption "Latest ₹X of ₹13,000 (87%)" (latest credit vs monthly gross from the company breakup)
+- **Home**: header ("Total salary" + Settings pill), big animated total, progress bar + caption "Latest ₹X of ₹Gross (N%)" (latest credit vs the monthly gross the USER typed in Settings), plus a lime line "Company took ₹(gross - latest) • listed deductions ₹Y". Before a breakup is added the caption says "Add your salary breakup in Settings" and the progress bar is empty.
 - **Import messages by sender (manual, no presets, no auto-detection)**: the user taps **Add sender**, types a name (e.g. their employer "DKH MOTORS LLP") and **Save**. The name becomes a chip (saved in SharedPreferences, `SenderRepository`). Tapping the chip opens the import screen, which scans the SMS inbox (newest 3000) for **credit** messages whose body or address CONTAINS that text (case-insensitive, whitespace-normalized). The user **taps a card / its amount to import it** (or **Add all**). Imported and already-saved messages disappear from the list (a small "N already added (hidden)" note shows how many). "Remove sender" at the bottom deletes the chip. Needs READ_SMS (asked inside the import screen if missing).
 - **No duplicates**: identity of a transaction = `SalaryParser.dedupKey` = the UTR / RRN / "Ref No" number if the SMS has one, otherwise the normalized message text. Used when listing candidates (collapsed), when importing, when pasting, and by the silent auto-scan; so the same transfer is never shown or saved twice, even if it arrives as two different SMS texts with the same UTR.
 - **Paste salary SMS**: input box with clipboard icon, **Paste & add** (reads clipboard, saves in one tap) and **Add typed**; status line with check icon
 - **Latest / All history** pill tabs (with icons); entry cards: briefcase icon, amount, date, message snippet, **Remove** pill, ⋮ toggles the full message
-- **Settings** screen: company **salary breakup** (Monthly / Annually tabs) imported from the employer app screenshots - see `SalaryBreakup.kt`
+- **Settings** screen: **salary breakup entered manually** (no built-in data). Monthly tab: Earnings and Deductions lists, each with an **Add earning / Add deduction** pill (name + monthly amount, Save/Cancel) and a ✕ per row to remove. Sub Total, Total Deductions and Net Pay are computed. Annually tab: read-only, earnings x12. Stored by `BreakupRepository` (`SalaryBreakup.kt`).
 - Local-only storage (SharedPreferences + JSON), no backend
 - Soft Bento UI: rounded 28dp cards with hairline border, pill controls, neon-lime accent, hatched animated progress bar, flat (no drop/inset shadow), edge-to-edge dark/light
 - Animations: spring press-scale, count-up total, progress fill, pill color transitions, screen crossfade, list/message/sender-field enter-exit
@@ -24,10 +24,10 @@ Android only updates an installed app if the new APK is signed with the SAME key
 - **Release APK**: signed with the user's private key only if repo secrets `KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD` are set; otherwise unsigned. Different signature from debug -> never switch between them without uninstalling. R8 minify enabled, never run on a device.
 - Local Android Studio builds use Studio's own debug key -> uninstall before switching between a Studio install and a CI APK.
 
-## Salary breakup data (static, edit in `data/SalaryBreakup.kt`)
-Monthly: Basic 6,500; HRA 2,600; Conveyance Allowance 1,300; Special Allowance 600; City Compensatory Allowance 2,000 -> Sub Total 13,000. Deductions: PF Employee 780, ESI Employee 98 -> 878. Net Pay 12,122.
-Annual: components x12 (Basic 78,000; HRA 31,200; Conveyance 15,600; Special 7,200; City Comp 24,000; Others 0) -> Regular salary 1,56,000 + Others 14,436 = My Salary 1,70,436.
-The 13,000 monthly gross drives the progress bar on Home.
+## Salary breakup data (manual, stored on device)
+Nothing is built in. Both lists start empty; the user adds items in Settings (name + monthly amount). Persisted as JSON under the `breakup` key in the `salary_tracker_prefs` SharedPreferences (`{"earnings":[{"name","amount"}],"deductions":[...]}`).
+`Breakup.gross` = sum of earnings, `totalDeductions` = sum of deductions, `netPay` = gross - deductions. Home uses `gross` for the progress bar and "Company took" = gross - latest credit.
+Purpose (user's words): compare what the company should pay with the money actually received, to see how much the company took.
 
 ## How SMS parsing works (no AI, no bank-specific templates)
 `SalaryParser` is rule-based. Reference SMS the user gave (Canara Bank NEFT credit):
@@ -47,11 +47,11 @@ app/src/main/java/com/salarytracker/
 ├── data/
 │   ├── SalaryEntry.kt, SalaryParser.kt (+ParseResult, SmsDetails), SalaryRepository.kt
 │   ├── SenderRepository.kt  # user-typed sender names (SharedPreferences JSON)
-│   ├── SalaryBreakup.kt     # static company breakup
+│   ├── SalaryBreakup.kt     # BreakupItem, Breakup, BreakupRepository (user-typed breakup, SharedPreferences JSON)
 │   ├── SmsReceiver.kt       # live BroadcastReceiver (optional path, strict rules)
 │   └── SmsInboxReader.kt    # scanInbox (strict, silent) + scanForSender (lenient, for import)
 └── ui/
-    ├── SalaryViewModel.kt   # entries, total, senders, candidates, addFromText -> PasteOutcome
+    ├── SalaryViewModel.kt   # entries, total, breakup, senders, candidates, addFromText -> PasteOutcome
     ├── Format.kt            # formatRupees (en-IN grouping), formatDate
     ├── theme/               # Color.kt, Theme.kt (outline = card border), Type.kt
     ├── components/          # BentoCard, HatchedProgress, PillTabs, PillButton, ScreenHeader
@@ -84,17 +84,18 @@ No private keystore is ever committed (the shared debug key is intentionally pub
 ## Known issues
 - Amounts without a Rs/INR/₹ marker are not detected.
 - Sender match is plain "contains" text (a very short name like "DK" will match unrelated messages; credits only).
-- Salary breakup is static (not editable in-app).
+- Breakup items can only be added or removed, not edited in place (remove and re-add).
+- "Company took" compares the latest credit with the typed gross; it does not know about bonuses, arrears or partial months.
 - The silent start-up strict scan (needs the word "salary") and the SMS receiver still auto-add matching messages; the user asked for manual control of senders but did not ask to remove these, so they were left untouched. Removing them is a one-line change (`MainActivity` LaunchedEffect + manifest receiver) if wanted.
 - Progress bar is hatched (original spec); the user's mockup showed a solid bar - switch in `HatchedProgress.kt` if wanted.
 - Gradle wrapper jar isn't committed; CI installs Gradle directly.
 - Release APK never run on device; R8 minify could break something.
 - Release numbering counts existing releases; deleting a release can cause a tag collision.
-- The authoring AI has no Android toolchain: code is verified only through the user's CI logs and screenshots. v0.7.0 and earlier built and installed on the user's phone; 0.8.0 is not yet confirmed.
+- The authoring AI has no Android toolchain: code is verified only through the user's CI logs and screenshots. v0.7.0 and earlier built and installed on the user's phone; 0.8.0 and 0.9.0 are not yet confirmed.
 
 ## Remaining tasks
-- Confirm 0.8.0 builds and the sender flow works on a real inbox
-- Optional: editable salary breakup, solid progress bar, remove silent auto-scan/receiver
+- Confirm 0.9.0 builds (CI) and the Settings breakup entry + Home "Company took" line work on device
+- Optional: edit breakup items in place, solid progress bar, remove silent auto-scan/receiver
 - Export/share salary history
 
 ---
@@ -117,6 +118,13 @@ Maintain this documentation for every version so the next AI can continue develo
 
 Never overwrite useful previous handover information.
 
+### v0.9.0
+- User feedback: the built-in company salary breakup (Basic 6,500 ... Net Pay 12,122, plus Annual tab) was useless as hard-coded data. The user wants to check, from the money received, how much the company took, so the breakup must be empty by default and entered manually.
+- Implemented: replaced the static `object SalaryBreakup` with `Breakup` + `BreakupRepository` (user-typed earnings/deductions, JSON in SharedPreferences, key `breakup`). Removed the hard-coded numbers, the 14,436 annual "Others" and the employer disclaimer text ("Net pay does not include taxes... New Tax Regime"). `SettingsScreen` now takes the ViewModel: Add earning / Add deduction inline form (name + amount, validated: non-blank name, amount > 0), ✕ to remove, computed totals, read-only Annual tab (x12). `SalaryViewModel.breakup/addBreakupItem/removeBreakupItem`. Home progress/caption now use the typed gross (empty state: "Add your salary breakup in Settings"), and a new line shows "Company took ₹(gross - latest)" with listed deductions, or "Received ₹X more than your breakup" if the credit exceeds gross.
+- Decision: no data migration needed (the old breakup was never stored, only compiled in). Existing salary entries and senders untouched.
+- Files affected: data/SalaryBreakup.kt (rewritten), ui/SalaryViewModel.kt, ui/screens/SettingsScreen.kt, ui/screens/DashboardScreen.kt, app/build.gradle.kts (0.9.0 / versionCode 13), README.md.
+- Tests: none run (no Android toolchain in the authoring session). Compilation to be confirmed by the CI run triggered by this push; on-device behaviour unverified.
+
 ### v0.8.0
 - User feedback on 0.7.x (screenshot showed an auto-detected chip "NATIONAL SKILL DEVELOPMENT COR" and a ">" arrow on the import card): (1) no presets / no auto-detected senders - the user adds sender names manually; (2) remove the confusing ">" arrow (it was a decorative `ChevronRight`, not a button); (3) after adding a sender, show THAT name as the chip; tapping it checks the SMS for that sender and lists the money; tapping the money imports it automatically; (4) avoid importing or showing duplicates.
 - Implemented: `SenderRepository` (persisted user senders); removed payer auto-detection (`credits`, `payers`, `loadCredits`, `scanCredits`) and the `ChevronRight`; Home import card = title + chips (user senders) + "Add sender" pill that reveals an inline text field with Save/Cancel; `SmsInboxReader.scanForSender()`; `ImportScreen(viewModel, sender, onBack)` with tap-to-import cards, "Add all", hidden already-added messages + count, "Remove sender"; `SalaryViewModel.senders/addSender/removeSender/candidates/loadCandidates/clearCandidates`; `Route.Import(sender: String)`.
@@ -131,7 +139,7 @@ Never overwrite useful previous handover information.
 - Import by payer named inside the SMS (`by Sender ...`) with chips auto-detected from the inbox (replaced in 0.8.0 by manual senders). Added `SmsDetails`/`SalaryParser.details()` (still used to show bank + account on import cards).
 
 ### v0.6.0
-- Mockup UI (header + Settings pill, hero total, import card, paste card, Latest/All history pills, entry cards with briefcase/Remove/⋮) and company salary breakup in a Settings screen (`SalaryBreakup.kt`, static). Progress = latest credit / monthly gross 13,000. Navigation via `Crossfade` over a private `Route` sealed class + `BackHandler`. Added `material-icons-extended`, neutral black dark palette with `outline` card border, edge-to-edge + `DeviceDefault.NoActionBar`.
+- Mockup UI (header + Settings pill, hero total, import card, paste card, Latest/All history pills, entry cards with briefcase/Remove/⋮) and company salary breakup in a Settings screen (`SalaryBreakup.kt`, static; made user-entered in 0.9.0). Progress = latest credit / monthly gross 13,000 (now the typed gross). Navigation via `Crossfade` over a private `Route` sealed class + `BackHandler`. Added `material-icons-extended`, neutral black dark palette with `outline` card border, edge-to-edge + `DeviceDefault.NoActionBar`.
 
 ### v0.5.1
 - Fix from CI log: `PillButton.kt:49 Unresolved reference: padding` (missing import).
