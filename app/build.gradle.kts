@@ -13,6 +13,11 @@ if (hasKeystore) {
     keystoreProperties.load(FileInputStream(keystorePropertiesFile))
 }
 
+// Fixed (non-secret) debug key committed as keystore/debug.jks.b64 and decoded by CI, so every
+// debug APK has the SAME signature and can update the previous install.
+val sharedDebugKeystore = rootProject.file("keystore/debug.jks")
+val hasSharedDebugKeystore = sharedDebugKeystore.exists()
+
 android {
     namespace = "com.salarytracker"
     compileSdk = 34
@@ -21,11 +26,19 @@ android {
         applicationId = "com.salarytracker"
         minSdk = 26
         targetSdk = 34
-        versionCode = 10
-        versionName = "0.7.0"
+        versionCode = 11
+        versionName = "0.7.1"
     }
 
     signingConfigs {
+        if (hasSharedDebugKeystore) {
+            create("sharedDebug") {
+                storeFile = sharedDebugKeystore
+                storePassword = "android"
+                keyAlias = "androiddebugkey"
+                keyPassword = "android"
+            }
+        }
         if (hasKeystore) {
             create("release") {
                 storeFile = file(keystoreProperties["storeFile"] as String)
@@ -37,6 +50,11 @@ android {
     }
 
     buildTypes {
+        debug {
+            if (hasSharedDebugKeystore) {
+                signingConfig = signingConfigs.getByName("sharedDebug")
+            }
+        }
         release {
             isMinifyEnabled = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
