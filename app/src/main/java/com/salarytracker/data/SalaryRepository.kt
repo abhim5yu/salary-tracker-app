@@ -59,8 +59,11 @@ class SalaryRepository(context: Context) {
     fun addEntries(newEntries: List<SalaryEntry>) {
         _entries.update { current ->
             val existingKeys = current.map { it.timestamp to it.amount }.toSet()
-            val merged = current + newEntries.filter { (it.timestamp to it.amount) !in existingKeys }
-            val sorted = merged.sortedByDescending { it.timestamp }
+            val existingRaw = current.map { it.rawMessage.trim() }.toSet()
+            val fresh = newEntries.filter {
+                (it.timestamp to it.amount) !in existingKeys && it.rawMessage.trim() !in existingRaw
+            }
+            val sorted = (current + fresh).sortedByDescending { it.timestamp }
             persist(sorted)
             sorted
         }

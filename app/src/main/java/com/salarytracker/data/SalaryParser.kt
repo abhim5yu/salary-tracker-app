@@ -38,6 +38,16 @@ object SalaryParser {
         return null
     }
 
+    /** True for messages that look like money coming IN (used by import-by-sender). */
+    fun isCreditAlert(text: String): Boolean {
+        val lower = text.lowercase()
+        val hasSalaryWord = salaryKeywords.any { lower.contains(it) }
+        val credited = lower.contains("credited") || lower.contains("deposited") ||
+            lower.contains("received") || hasSalaryWord
+        val debited = debitKeywords.any { lower.contains(it) }
+        return credited && (!debited || hasSalaryWord)
+    }
+
     /** Strict: used for auto-scanned SMS (needs salary + credit keywords, no debit words). */
     fun parse(message: String, sender: String, timestamp: Long): SalaryEntry? {
         val lower = message.lowercase()

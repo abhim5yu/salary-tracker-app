@@ -2,8 +2,9 @@ package com.salarytracker.ui.components
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
@@ -17,11 +18,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
-import androidx.compose.foundation.clickable
-import com.salarytracker.ui.theme.BentoBorder
 
 /**
- * Soft Bento UI card: large rounded corners, flat surface, subtle hairline border.
+ * Soft Bento card: large rounded corners, flat surface, 1dp hairline border.
  * Deliberately NO elevation/shadow (no inset, no drop/under shadow) - press state is
  * communicated purely through a gentle scale-down spring animation.
  */
@@ -38,27 +37,21 @@ fun BentoCard(
         animationSpec = spring(dampingRatio = 0.5f, stiffness = 400f),
         label = "bentoCardScale"
     )
+    val shape = RoundedCornerShape(28.dp)
 
-    Box(
-        modifier = modifier
-            .graphicsLayer { scaleX = scale; scaleY = scale }
-            .clip(RoundedCornerShape(28.dp))
-            .background(MaterialTheme.colorScheme.surface)
-            .let {
-                if (onClick != null) {
-                    it.clickable(interactionSource = interactionSource, indication = null, onClick = onClick)
-                } else it
-            }
-            .padding(1.dp) // keeps border crisp without a shadow
-    ) {
-        Box(
-            modifier = Modifier
-                .clip(RoundedCornerShape(28.dp))
-                .background(MaterialTheme.colorScheme.surface)
-        ) {
-            Box(modifier = Modifier.padding(20.dp)) {
-                content()
-            }
-        }
+    val base = modifier
+        .graphicsLayer { scaleX = scale; scaleY = scale }
+        .clip(shape)
+        .background(MaterialTheme.colorScheme.surface)
+        .border(1.dp, MaterialTheme.colorScheme.outline, shape)
+
+    val withClick = if (onClick != null) {
+        base.clickable(interactionSource = interactionSource, indication = null, onClick = onClick)
+    } else {
+        base
+    }
+
+    Box(modifier = withClick.padding(20.dp)) {
+        content()
     }
 }

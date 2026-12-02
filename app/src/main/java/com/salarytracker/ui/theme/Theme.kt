@@ -12,7 +12,8 @@ private val LightColors = lightColorScheme(
     surface = BentoCardSurface,
     onBackground = InkPrimary,
     onSurface = InkPrimary,
-    secondary = InkSecondary
+    secondary = InkSecondary,
+    outline = BentoBorder
 )
 
 private val DarkColors = darkColorScheme(
@@ -21,7 +22,8 @@ private val DarkColors = darkColorScheme(
     surface = BentoCardSurfaceDark,
     onBackground = InkPrimaryDark,
     onSurface = InkPrimaryDark,
-    secondary = InkSecondaryDark
+    secondary = InkSecondaryDark,
+    outline = BentoBorderDark
 )
 
 @Composable

@@ -21,14 +21,14 @@ android {
         applicationId = "com.salarytracker"
         minSdk = 26
         targetSdk = 34
-        versionCode = 10
+        versionCode = 9
         versionName = "0.6.0"
     }
 
     signingConfigs {
         if (hasKeystore) {
             create("release") {
-                storeFile = rootProject.file("keystore/" + (keystoreProperties["storeFile"] as String))
+                storeFile = file(keystoreProperties["storeFile"] as String)
                 storePassword = keystoreProperties["storePassword"] as String
                 keyAlias = keystoreProperties["keyAlias"] as String
                 keyPassword = keystoreProperties["keyPassword"] as String
@@ -74,6 +74,7 @@ dependencies {
     implementation("androidx.compose.ui:ui-graphics")
     implementation("androidx.compose.ui:ui-tooling-preview")
     implementation("androidx.compose.material3:material3")
+    implementation("androidx.compose.material:material-icons-extended")
     implementation("androidx.compose.animation:animation")
     debugImplementation("androidx.compose.ui:ui-tooling")
 }
