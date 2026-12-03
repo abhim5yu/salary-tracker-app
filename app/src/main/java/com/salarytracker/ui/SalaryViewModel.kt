@@ -41,7 +41,7 @@ class SalaryViewModel(application: Application) : AndroidViewModel(application) 
 
     /**
      * All-time total of bank credits. Eagerly shared with the real current value as the start value,
-     * so the dashboard can never flash \u20B90 while a flow warms up.
+     * so the dashboard can never flash ₹0 while a flow warms up.
      */
     val total: StateFlow<Double> = repository.entries
         .map { Reconciliation.allTimeReceived(it) }
@@ -154,7 +154,7 @@ class SalaryViewModel(application: Application) : AndroidViewModel(application) 
             cal.get(Calendar.SECOND) == 0 && cal.get(Calendar.MILLISECOND) == 0
         if (placeholder) cal.set(Calendar.HOUR_OF_DAY, 0)
         val ts = cal.timeInMillis
-        val raw = "Manual entry \u2022 " + name + " \u2022 " + amount + " \u2022 " + ts
+        val raw = "Manual entry • " + name + " • " + amount + " • " + ts
         return repository.addManual(SalaryEntry(amount, ts, name, raw, deductions))
     }
 
@@ -167,6 +167,39 @@ class SalaryViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun remove(entry: SalaryEntry) = repository.remove(entry)
+
+    /**
+     * Transaction detail screen: edit amount, source and itemized deductions on ONE saved entry.
+     * Never touches any other entry or the salary breakup typed in Settings. Returns false if the
+     * entry is gone (e.g. removed from another screen).
+     */
+    fun updateEntry(
+        id: String,
+        amount: Double,
+        source: String,
+        timestamp: Long,
+        deductions: List<BreakupItem>
+    ): Boolean {
+        val current = entries.value.find { it.id == id } ?: return false
+        val name = source.trim().ifEmpty { current.sender }
+        val updated = current.copy(amount = amount, sender = name, timestamp = timestamp, deductions = deductions)
+        return repository.update(id, updated)
+    }
+
+    /**
+     * Reconciliation discrepancy resolver: adds ONE itemized adjustment (Loss of Pay, Overtime/Bonus,
+     * Advance Recovery, Professional Tax or a Custom Adjustment) to a single month's payout, so the
+     * unexplained difference shrinks by exactly that amount. A negative amount means the payout was
+     * higher than expected (e.g. Overtime/Bonus). Never classifies anything on its own; the user always
+     * picks the entry, category and amount, and sees before/after before applying.
+     */
+    fun applyAdjustment(entryId: String, name: String, amount: Double): Boolean {
+        val current = entries.value.find { it.id == entryId } ?: return false
+        val clean = name.trim()
+        if (clean.isEmpty() || amount == 0.0) return false
+        val updated = current.copy(deductions = current.deductions + BreakupItem(clean, amount))
+        return repository.update(entryId, updated)
+    }
 
     fun scanExistingInbox() {
         viewModelScope.launch(Dispatchers.IO) {
