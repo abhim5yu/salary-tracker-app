@@ -26,8 +26,8 @@ android {
         applicationId = "com.salarytracker"
         minSdk = 26
         targetSdk = 34
-        versionCode = 18
-        versionName = "0.11.0"
+        versionCode = 19
+        versionName = "0.12.0"
     }
 
     signingConfigs {
@@ -95,4 +95,7 @@ dependencies {
     implementation("androidx.compose.material:material-icons-extended")
     implementation("androidx.compose.animation:animation")
     debugImplementation("androidx.compose.ui:ui-tooling")
+
+    // Unit tests for the salary calculations (run by GitHub Actions on every push)
+    testImplementation("junit:junit:4.13.2")
 }

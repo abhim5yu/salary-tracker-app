@@ -10,7 +10,8 @@ import org.json.JSONObject
 /**
  * Lightweight persistence via SharedPreferences + JSON (no extra DB dependency needed
  * for a single-list dataset). Duplicates are detected with [SalaryParser.dedupKey]
- * (UTR/RRN/Ref number, else normalized message text).
+ * (UTR/RRN/Ref number, else normalized message text) on EVERY way in: paste, import, silent scan
+ * and the live SMS receiver.
  * Older saves have no "deductions" key and load with an empty list (data preserved).
  * Entries pasted before 0.10.1 were stamped with the paste time; on load their timestamp is replaced
  * by the date written in the SMS itself (only the timestamp changes, nothing is deleted).
@@ -21,16 +22,9 @@ class SalaryRepository(context: Context) {
     private val _entries = MutableStateFlow(loadEntries())
     val entries: StateFlow<List<SalaryEntry>> = _entries
 
+    /** Used by the live SMS receiver. Same duplicate rules as [addManual]. */
     fun addEntry(entry: SalaryEntry) {
-        _entries.update { current ->
-            if (current.any { it.timestamp == entry.timestamp && it.amount == entry.amount }) {
-                current
-            } else {
-                val updated = (current + entry).sortedByDescending { it.timestamp }
-                persist(updated)
-                updated
-            }
-        }
+        addManual(entry)
     }
 
     /** Returns false if the same transaction/message is already saved. */
@@ -38,7 +32,11 @@ class SalaryRepository(context: Context) {
         val key = SalaryParser.dedupKey(entry.rawMessage)
         var added = false
         _entries.update { current ->
-            if (current.any { SalaryParser.dedupKey(it.rawMessage) == key }) {
+            val duplicate = current.any {
+                SalaryParser.dedupKey(it.rawMessage) == key ||
+                    (it.timestamp == entry.timestamp && it.amount == entry.amount && it.sender == entry.sender)
+            }
+            if (duplicate) {
                 added = false
                 current
             } else {

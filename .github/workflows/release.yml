@@ -53,6 +53,10 @@ jobs:
           PROPS
           fi
 
+      # Salary calculation + SMS parsing tests. A failing test stops the job: nothing is released.
+      - name: Run unit tests
+        run: gradle testDebugUnitTest
+
       - name: Build debug APK
         run: gradle assembleDebug
 

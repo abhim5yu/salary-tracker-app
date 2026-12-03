@@ -7,6 +7,7 @@ import com.salarytracker.data.Breakup
 import com.salarytracker.data.BreakupItem
 import com.salarytracker.data.BreakupRepository
 import com.salarytracker.data.ParseResult
+import com.salarytracker.data.Reconciliation
 import com.salarytracker.data.SalaryEntry
 import com.salarytracker.data.SalaryParser
 import com.salarytracker.data.SalaryRepository
@@ -35,14 +36,20 @@ class SalaryViewModel(application: Application) : AndroidViewModel(application) 
     private val senderRepository = SenderRepository.getInstance(application)
     private val breakupRepository = BreakupRepository.getInstance(application)
 
-    val entries: StateFlow<List<SalaryEntry>> = repository.entries.stateIn(
-        viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList()
-    )
+    /** The repository's own StateFlow: always holds the saved list, so the first frame is never empty. */
+    val entries: StateFlow<List<SalaryEntry>> = repository.entries
 
-    /** Sum of every saved salary entry - shown big at the top. */
-    val total: StateFlow<Double> = repository.entries.map { list ->
-        list.sumOf { it.amount }
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0.0)
+    /**
+     * All-time total of bank credits. Eagerly shared with the real current value as the start value,
+     * so the dashboard can never flash \u20B90 while a flow warms up.
+     */
+    val total: StateFlow<Double> = repository.entries
+        .map { Reconciliation.allTimeReceived(it) }
+        .stateIn(
+            viewModelScope,
+            SharingStarted.Eagerly,
+            Reconciliation.allTimeReceived(repository.entries.value)
+        )
 
     /** Salary breakup typed in by the user (empty until added). */
     val breakup: StateFlow<Breakup> = breakupRepository.breakup
@@ -66,7 +73,7 @@ class SalaryViewModel(application: Application) : AndroidViewModel(application) 
     ) { manual, saved ->
         val learned = saved.mapNotNull { SalaryParser.details(it.rawMessage).payer }
         (manual + learned).distinctBy { it.lowercase().replace(Regex("\\s+"), " ").trim() }
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), senderRepository.senders.value)
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, senderRepository.senders.value)
 
     fun addSender(name: String): Boolean = senderRepository.add(name)
 

@@ -36,6 +36,8 @@ import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ArrowForward
+import androidx.compose.material.icons.rounded.ChevronLeft
+import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.DropdownMenu
@@ -56,12 +58,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.salarytracker.data.MonthSummary
+import com.salarytracker.data.Reconciliation
 import com.salarytracker.data.SalaryEntry
 import com.salarytracker.data.SalaryParser
 import com.salarytracker.data.UpdateRepository
@@ -75,9 +80,11 @@ import com.salarytracker.ui.components.StableAmountText
 import com.salarytracker.ui.formatDate
 import com.salarytracker.ui.formatRupees
 import com.salarytracker.ui.theme.NeonLime
-import java.text.SimpleDateFormat
-import java.util.Date
+import java.time.YearMonth
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import java.util.Locale
+import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlin.math.roundToLong
 
@@ -131,6 +138,7 @@ private fun HomeScreen(
     var tabIndex by remember { mutableIntStateOf(0) }
     var expandedKey by remember { mutableStateOf<String?>(null) }
     var showSheet by remember { mutableStateOf(false) }
+    var pickedMonth by remember { mutableStateOf<YearMonth?>(null) }
 
     // Quiet update check once per app launch; only a small dot on Settings shows the result.
     val updates = remember { UpdateRepository.getInstance(context) }
@@ -158,37 +166,14 @@ private fun HomeScreen(
     val totalText = if (frac.value < 1f) formatRupees(shownTotal.roundToLong().toDouble())
     else formatRupees(total)
 
-    // Latest payout vs the monthly gross the user typed into Settings (none built in)
-    val gross = breakup.gross
-    val latestEntry = entries.firstOrNull()
-    val monthLabel = if (latestEntry == null) "" else
-        SimpleDateFormat("MMM", Locale.getDefault()).format(Date(latestEntry.timestamp))
-    val progress = if (latestEntry == null || gross <= 0.0) 0f
-    else (latestEntry.amount / gross).toFloat().coerceIn(0f, 1f)
-
-    val caption = if (latestEntry == null) {
-        if (gross <= 0.0) "Add your salary breakup in Settings"
-        else "Monthly salary " + formatRupees(gross) + " \u2022 nothing added yet"
-    } else if (gross <= 0.0) {
-        "Latest " + formatRupees(latestEntry.amount) + " \u2022 add your salary breakup in Settings"
-    } else {
-        monthLabel + " payout: " + formatRupees(latestEntry.amount) + " of " + formatRupees(gross) +
-            " (" + (latestEntry.amount / gross * 100).roundToInt() + "%)"
-    }
-
-    // Deductions = typed gross - latest payout; itemized = deductions typed on that payout (else Settings list)
-    val deductionsLine: String? = if (latestEntry != null && gross > 0.0) {
-        val diff = gross - latestEntry.amount
-        if (diff >= 0.0) {
-            val itemized = if (latestEntry.deductionTotal > 0.0) latestEntry.deductionTotal
-            else breakup.totalDeductions
-            var s = "Deductions: " + formatRupees(diff)
-            if (itemized > 0.0) s += " (" + formatRupees(itemized) + " itemized)"
-            s
-        } else {
-            "Received " + formatRupees(latestEntry.amount - gross) + " more than your breakup"
-        }
-    } else null
+    // Month selector: from the first salary to the current month. Default = month of the latest salary.
+    val zone = remember { ZoneId.systemDefault() }
+    val nowMonth = remember { YearMonth.now(zone) }
+    val months = remember(entries) { Reconciliation.monthRange(entries, nowMonth, zone) }
+    val latestMonth = entries.firstOrNull()?.let { Reconciliation.monthOf(it.timestamp, zone) }
+    val month = pickedMonth?.takeIf { it in months } ?: latestMonth ?: nowMonth
+    val monthIndex = months.indexOf(month)
+    val summary = remember(entries, breakup, month) { Reconciliation.summarize(entries, breakup, month, zone) }
 
     val visibleEntries = if (tabIndex == 0) entries.take(5) else entries
 
@@ -243,37 +228,59 @@ private fun HomeScreen(
                 }
             }
 
-            // ---- Hero: big total ----
+            // ---- Hero: all-time total of money received in the bank ----
             item {
                 BentoCard(modifier = Modifier.fillMaxWidth()) {
-                    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            StableAmountText(
-                                text = totalText,
-                                fontSize = if (totalText.length > 11) 44.sp else 54.sp,
-                                fontWeight = FontWeight.Bold,
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        StableAmountText(
+                            text = totalText,
+                            fontSize = if (totalText.length > 11) 44.sp else 54.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = "Received in bank, all-time (not gross)",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.secondary
+                        )
+                    }
+                }
+            }
+
+            // ---- Selected month: gross, deductions, received, reconciliation (or empty state) ----
+            if (entries.isEmpty()) {
+                item {
+                    BentoCard(modifier = Modifier.fillMaxWidth()) {
+                        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                            Text(
+                                "No salary records yet",
+                                style = MaterialTheme.typography.titleMedium,
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                             Text(
-                                text = "Cumulative salary (All-time)",
+                                "Paste a salary SMS, import it by sender, or type it in. Then add your salary breakup in Settings to see how much was deducted.",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.secondary
                             )
-                        }
-                        HatchedProgress(progress = progress)
-                        Text(
-                            text = caption,
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        if (deductionsLine != null) {
-                            Text(
-                                text = deductionsLine,
-                                style = MaterialTheme.typography.bodyLarge,
-                                color = NeonLime
+                            PillButton(
+                                text = "Add salary",
+                                icon = Icons.Rounded.Add,
+                                onClick = { showSheet = true },
+                                horizontalPadding = 20.dp,
+                                verticalPadding = 12.dp
                             )
                         }
                     }
+                }
+            } else {
+                item {
+                    MonthCard(
+                        s = summary,
+                        canPrev = monthIndex > 0,
+                        canNext = monthIndex in 0 until months.size - 1,
+                        onPrev = { if (monthIndex > 0) pickedMonth = months[monthIndex - 1] },
+                        onNext = { if (monthIndex in 0 until months.size - 1) pickedMonth = months[monthIndex + 1] }
+                    )
                 }
             }
 
@@ -304,18 +311,6 @@ private fun HomeScreen(
                         onToggle = { expandedKey = if (expandedKey == key) null else key },
                         onRemove = { viewModel.remove(entry) }
                     )
-                }
-            }
-
-            if (entries.isEmpty()) {
-                item {
-                    BentoCard(modifier = Modifier.fillMaxWidth()) {
-                        Text(
-                            "Nothing saved yet. Tap \"Add salary\" to paste a salary SMS, import by sender, or enter it manually.",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.secondary
-                        )
-                    }
                 }
             }
         }
@@ -360,6 +355,145 @@ private fun HomeScreen(
                 onDismiss = { showSheet = false }
             )
         }
+    }
+}
+
+/**
+ * One month: gross, itemized deductions and received, then the reconciliation (expected net vs received).
+ * An unexplained difference is shown as exactly that; it is not called a deduction.
+ */
+@Composable
+private fun MonthCard(
+    s: MonthSummary,
+    canPrev: Boolean,
+    canNext: Boolean,
+    onPrev: () -> Unit,
+    onNext: () -> Unit
+) {
+    val label = s.month.format(DateTimeFormatter.ofPattern("MMM yyyy", Locale.getDefault()))
+    BentoCard(modifier = Modifier.fillMaxWidth()) {
+        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    ArrowButton(Icons.Rounded.ChevronLeft, "Previous month", canPrev, onPrev)
+                    Text(
+                        label,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.padding(horizontal = 8.dp)
+                    )
+                    ArrowButton(Icons.Rounded.ChevronRight, "Next month", canNext, onNext)
+                }
+                Text(
+                    text = if (s.count == 1) "1 payout" else s.count.toString() + " payouts",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.secondary
+                )
+            }
+
+            if (s.count == 0) {
+                Text(
+                    "No salary recorded for " + label + ".",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.secondary
+                )
+            } else if (!s.hasBreakup) {
+                Metric("Received", formatRupees(s.received), Modifier.fillMaxWidth())
+                Text(
+                    "Add your salary breakup in Settings to compare it with what you received.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.secondary
+                )
+            } else {
+                HatchedProgress(progress = s.progress)
+                Text(
+                    text = "Received " + formatRupees(s.received) + " of " + formatRupees(s.gross) +
+                        " gross (" + (s.received / s.gross * 100).roundToInt() + "%)",
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Metric("Gross", formatRupees(s.gross), Modifier.weight(1f))
+                    Metric("Itemized deductions", "-" + formatRupees(s.itemized), Modifier.weight(1f))
+                    Metric("Received", formatRupees(s.received), Modifier.weight(1f))
+                }
+                val diff = s.difference
+                val matches = abs(diff) < 0.005
+                val diffText = if (diff > 0.005) formatRupees(diff) + " less than expected"
+                else if (diff < -0.005) formatRupees(-diff) + " more than expected"
+                else "Matches the expected salary"
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    ReconRow("Expected net (gross \u2212 listed deductions)", formatRupees(s.expectedNet))
+                    ReconRow("Received in bank", formatRupees(s.received))
+                    ReconRow("Difference", diffText, accent = matches)
+                    if (!matches) {
+                        ReconRow("Itemized on this month's payouts", formatRupees(s.categorised))
+                        ReconRow("Unexplained", formatRupees(s.unexplained))
+                        Text(
+                            "Unexplained amounts are not counted as deductions until you categorise them.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.secondary.copy(alpha = 0.8f)
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ArrowButton(icon: ImageVector, description: String, enabled: Boolean, onClick: () -> Unit) {
+    Icon(
+        imageVector = icon,
+        contentDescription = description,
+        tint = MaterialTheme.colorScheme.onSurface.copy(alpha = if (enabled) 1f else 0.25f),
+        modifier = Modifier
+            .size(40.dp)
+            .clip(CircleShape)
+            .then(if (enabled) Modifier.clickable(onClick = onClick) else Modifier)
+            .padding(8.dp)
+    )
+}
+
+@Composable
+private fun Metric(label: String, value: String, modifier: Modifier = Modifier) {
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(
+            label,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.secondary
+        )
+        Text(
+            value,
+            style = MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.onSurface
+        )
+    }
+}
+
+@Composable
+private fun ReconRow(label: String, value: String, accent: Boolean = false) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Text(
+            label,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.secondary,
+            modifier = Modifier
+                .weight(1f)
+                .padding(end = 12.dp)
+        )
+        Text(
+            value,
+            style = MaterialTheme.typography.bodyMedium,
+            color = if (accent) NeonLime else MaterialTheme.colorScheme.onSurface
+        )
     }
 }
 
