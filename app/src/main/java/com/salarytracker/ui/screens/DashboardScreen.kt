@@ -15,6 +15,7 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -30,6 +31,7 @@ import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -73,11 +75,13 @@ import com.salarytracker.data.SalaryEntry
 import com.salarytracker.data.SalaryParser
 import com.salarytracker.data.UpdateRepository
 import com.salarytracker.data.UpdateState
+import com.salarytracker.data.YearSummary
 import com.salarytracker.ui.SalaryViewModel
 import com.salarytracker.ui.components.BentoCard
 import com.salarytracker.ui.components.HatchedProgress
 import com.salarytracker.ui.components.PillButton
 import com.salarytracker.ui.components.PillTabs
+import com.salarytracker.ui.components.SheetField
 import com.salarytracker.ui.components.StableAmountText
 import com.salarytracker.ui.formatDate
 import com.salarytracker.ui.formatRupees
@@ -187,7 +191,31 @@ private fun HomeScreen(
     val summary = remember(entries, breakup, month) { Reconciliation.summarize(entries, breakup, month, zone) }
     val monthLabel = month.format(DateTimeFormatter.ofPattern("MMM yyyy", Locale.getDefault()))
 
-    val visibleEntries = if (tabIndex == 0) entries.take(5) else entries
+    // All history: Financial Year selector (1 Apr - 31 Mar) + a search box filtering by amount/source/date.
+    val years = remember(entries) { Reconciliation.financialYearRange(entries, nowMonth, zone) }
+    var pickedYear by remember { mutableStateOf<Int?>(null) }
+    val fyYear = pickedYear?.takeIf { it in years } ?: years.lastOrNull() ?: Reconciliation.financialYearOf(nowMonth)
+    val yearSummary = remember(entries, breakup, fyYear) {
+        Reconciliation.summarizeFinancialYear(entries, breakup, fyYear, zone)
+    }
+    var historySearch by remember { mutableStateOf("") }
+
+    val visibleEntries = if (tabIndex == 0) {
+        entries.take(5)
+    } else {
+        val inYear = entries.filter { Reconciliation.financialYearOf(Reconciliation.monthOf(it.timestamp, zone)) == fyYear }
+        val q = historySearch.trim().lowercase(Locale.getDefault())
+        if (q.isEmpty()) {
+            inYear
+        } else {
+            inYear.filter { e ->
+                formatRupees(e.amount).lowercase(Locale.getDefault()).contains(q) ||
+                    e.sender.lowercase(Locale.getDefault()).contains(q) ||
+                    (SalaryParser.details(e.rawMessage).payer?.lowercase(Locale.getDefault())?.contains(q) == true) ||
+                    formatDate(e.timestamp).lowercase(Locale.getDefault()).contains(q)
+            }
+        }
+    }
 
     Box(modifier = Modifier.fillMaxSize()) {
         LazyColumn(
@@ -305,6 +333,41 @@ private fun HomeScreen(
                     selectedIndex = tabIndex,
                     onSelected = { tabIndex = it }
                 )
+            }
+
+            // ---- All history extras: Financial Year selector, year totals, search ----
+            if (tabIndex == 1 && entries.isNotEmpty()) {
+                item {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Row(
+                            modifier = Modifier.horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            years.forEach { y ->
+                                PillButton(
+                                    text = "FY " + y.toString() + "-" + ((y + 1) % 100).toString().padStart(2, '0'),
+                                    filled = y == fyYear,
+                                    onClick = { pickedYear = y },
+                                    horizontalPadding = 14.dp,
+                                    verticalPadding = 8.dp
+                                )
+                            }
+                        }
+                        FinancialYearCard(yearSummary)
+                        SheetField(
+                            historySearch,
+                            { historySearch = it },
+                            "Search by amount, source or date"
+                        )
+                        if (visibleEntries.isEmpty()) {
+                            Text(
+                                "No transactions match this search in FY " + yearSummary.label + ".",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.secondary
+                            )
+                        }
+                    }
+                }
             }
 
             // ---- Entries ----
@@ -532,6 +595,49 @@ private fun MonthCard(
                             onClick = onReviewDifference,
                             horizontalPadding = 18.dp,
                             verticalPadding = 10.dp
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Compact totals for one financial year (Apr-Mar), used above the All History list. */
+@Composable
+private fun FinancialYearCard(y: YearSummary) {
+    BentoCard(modifier = Modifier.fillMaxWidth()) {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("FY " + y.label, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
+                Text(
+                    if (y.count == 1) "1 payout" else y.count.toString() + " payouts",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.secondary
+                )
+            }
+            if (y.count == 0) {
+                Text(
+                    "No salary recorded for this financial year.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.secondary
+                )
+            } else {
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Metric("Received", formatRupees(y.received), Modifier.weight(1f))
+                    if (y.hasBreakup) Metric("Gross", formatRupees(y.gross), Modifier.weight(1f))
+                }
+                if (y.hasBreakup) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Metric("Itemized deductions", "-" + formatRupees(y.itemized), Modifier.weight(1f))
+                        Metric(
+                            "Unexplained",
+                            formatRupees(y.unexplained),
+                            Modifier.weight(1f)
                         )
                     }
                 }
