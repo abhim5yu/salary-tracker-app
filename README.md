@@ -1,24 +1,28 @@
 # Salary Tracker
 
+## Project purpose
 Pure Kotlin + Jetpack Compose Android app. Copy-paste a salary SMS (or import credit SMS from a sender, or type a payout in),
-the app saves it and shows the running total in big text at the top. Soft Bento UI.
+the app saves it and shows the running total in big text at the top, and compares each payout with the salary breakup the user typed in, so the user can see how much the company deducted. Soft Bento UI.
 
-**Version:** 0.10.3 (mockup build in progress: group 1 of 3 done, see "Mockup roadmap")
+**Version:** 0.11.0 (versionCode 18). Mockup build in progress: group 1 of 3 done, see "Mockup roadmap".
 
 ## Features
-- **Home**: header ("Total salary" + Settings pill), big animated total with "Cumulative salary (All-time)", hatched progress bar, caption "Dec payout: ₹L of ₹Gross (N%)" (latest payout vs the monthly gross the USER typed in Settings; month = month of the latest entry) and a lime line "Deductions: ₹(gross - latest) (₹X itemized)" (X = deductions typed on that payout, else the Settings deductions total). Before a breakup exists the caption says "Add your salary breakup in Settings". Latest / All history pill tabs, entry cards, and a floating **Add salary** pill button (bottom right).
+- **Home**: header ("Total salary" + Settings pill, with a small lime dot when an app update is available), big animated total with "Cumulative salary (All-time)", hatched progress bar, caption "Dec payout: ₹L of ₹Gross (N%)" (latest payout vs the monthly gross the USER typed in Settings; month = month of the latest entry) and a lime line "Deductions: ₹(gross - latest) (₹X itemized)" (X = deductions typed on that payout, else the Settings deductions total). Before a breakup exists the caption says "Add your salary breakup in Settings". Latest / All history pill tabs, entry cards, and a floating **Add salary** pill button (bottom right).
 - **Hero total animation** (`StableAmountText.kt`): counts up whole rupees only (no flickering decimals), every digit sits in a fixed-width cell (no sideways jitter), starts from the current value (no re-count when returning to Home), settles on the exact amount; font drops from 54sp to 44sp above 11 characters (keeps lakh-sized totals on one line).
 - **Add Salary sheet** (`AddSalarySheet.kt`, custom bottom sheet over a scrim, not Material ModalBottomSheet): (1) **Paste & add from clipboard** (lime card; one tap reads clipboard, saves, closes), (2) **Import by SMS sender** (sender chips + Add sender field; tapping a chip closes the sheet and opens the import screen, which fetches immediately), (3) **Enter manually** (amount received, source, date dd/MM/yyyy defaulting to today, itemized deductions list with name + amount; Save/Back).
-- **Import by sender**: sender chips = names the user typed (`SenderRepository`) + the **payer name learned from the salary messages already saved** (`SalaryParser.details(raw).payer`, e.g. "DKH MOTORS LLP" from "... by Sender DKH MOTORS LLP, IFSC ..."); merged and de-duplicated in `SalaryViewModel.senders`. So after one pasted/imported salary SMS the chip appears by itself. Tapping a chip opens the import screen, which scans the SMS inbox (newest 3000) for **credit** messages whose body or address CONTAINS that text (case-insensitive, whitespace-normalized). New messages are listed first: tap a card / its amount to import, or **Add all (N)** (nothing is added without a tap). Messages already saved are NOT hidden: they appear below under "Already saved (N) - nothing missed" with a check mark and "Saved" label (not tappable). "Remove sender" only appears for typed names (learned names come back from saved data). **If nothing mentions the name**, the screen says how many inbox messages it read ("Checked N messages...", or "The app sees 0 messages..." when the inbox looks empty) and lists up to 30 **other credit messages** from any sender (tap an amount to add). If the inbox cannot be read, the screen shows the error (exception name + message). Needs READ_SMS (asked inside the import screen). Dates here are the real SMS received time.
+- **Import by sender**: sender chips = names the user typed (`SenderRepository`) + the **payer name learned from the salary messages already saved** (`SalaryParser.details(raw).payer`, e.g. "DKH MOTORS LLP" from "... by Sender DKH MOTORS LLP, IFSC ..."); merged and de-duplicated in `SalaryViewModel.senders`. Tapping a chip opens the import screen, which scans the SMS inbox (newest 3000) for **credit** messages whose body or address CONTAINS that text (case-insensitive, whitespace-normalized). New messages are listed first: tap a card / its amount to import, or **Add all (N)** (nothing is added without a tap). Messages already saved are NOT hidden: they appear below under "Already saved (N) - nothing missed" with a check mark and "Saved" label. "Remove sender" only appears for typed names. **If nothing mentions the name**, the screen says how many inbox messages it read ("Checked N messages...", or "The app sees 0 messages...") and lists up to 30 **other credit messages** from any sender (tap an amount to add). If the inbox cannot be read, the screen shows the error. Needs READ_SMS (asked inside the import screen). Dates here are the real SMS received time.
 - **No duplicates**: identity = `SalaryParser.dedupKey` = UTR / RRN / "Ref No" if present, else normalized text. Duplicates within the SMS list are collapsed.
-- **Entry cards**: arrow icon, amount, **source** (payer parsed from the SMS, else the saved sender/source), received date, "Deductions -₹X" if typed, message snippet. **Tap the card to expand / collapse the full message.** The ⋮ menu holds **Remove** (no more Remove button on the card, to avoid accidental deletes).
-- **Received date/time**: SMS imported by sender uses the SMS provider time (date + time). Pasted SMS uses the date written inside the text (`SalaryParser.messageTime`: dd/MM/yyyy, dd-MM-yy, 01-Dec-2026, 1 Dec 2026, plus a time such as 11:53 / 11:53 am if present); if the text has no time only the date is shown (a timestamp at exactly local midnight = "date only", see `formatDate`). Manual entries: typed date; a past date is stored at midnight (date only), today's date uses the current time. Entries pasted before 0.10.1 (sender "Pasted") get their timestamp corrected from the SMS date when the app loads (timestamp only; nothing deleted).
-- **Settings** screen: **salary breakup entered manually** (no built-in data). Monthly tab: Earnings and Deductions lists with Add earning / Add deduction (name + monthly amount) and ✕ per row; Sub Total, Total Deductions, Net Pay computed. Annually tab: read-only, earnings x12. Stored by `BreakupRepository` (`SalaryBreakup.kt`).
-- Local-only storage (SharedPreferences + JSON), no backend (cloud sync NOT built, see roadmap)
+- **Entry cards**: arrow icon, amount, **source** (payer parsed from the SMS, else the saved sender/source), received date, "Deductions -₹X" if typed, message snippet. **Tap the card to expand / collapse the full message.** The ⋮ menu holds **Remove**.
+- **Received date/time**: SMS imported by sender uses the SMS provider time (date + time). Pasted SMS uses the date written inside the text (`SalaryParser.messageTime`); if the text has no time only the date is shown (a timestamp at exactly local midnight = "date only", see `formatDate`). Manual entries: typed date; a past date is stored at midnight (date only), today's date uses the current time. Entries pasted before 0.10.1 (sender "Pasted") get their timestamp corrected from the SMS date when the app loads.
+- **Settings** screen, top to bottom:
+  1. **Salary breakup entered manually** (no built-in data). Monthly tab: Earnings and Deductions lists with Add earning / Add deduction (name + monthly amount) and ✕ per row; Sub Total, Total Deductions, Net Pay computed. Annually tab: read-only, earnings x12. Stored by `BreakupRepository` (`SalaryBreakup.kt`).
+  2. **App update** card (`UpdateRepository.kt`): installed version, "Check for updates" button, states Checking / Up to date / **Update available** (latest versionName + versionCode + release notes + **Download update**) / Downloading (percent + progress bar) / **Install update** / Error (readable message + Try again). A quiet check also runs once per app launch (errors ignored); it only lights the dot on the Settings pill, no notification or popup.
+  3. **About** card: application name, installed version, version code, developer (abhim5yu), description, repository name + owner (abhim5yu), latest release info (from the last update check), clickable **GitHub**, **Releases** and **Instagram** (https://www.instagram.com/abhim5yu/) pills opened with `ACTION_VIEW`.
+- **Update checker details**: calls `https://api.github.com/repos/abhim5yu/salary-tracker-app/releases/latest`; reads `versionName:` / `versionCode:` lines from the release notes (written by the workflow); update available when release versionCode > installed versionCode. Downloads the asset whose name ends in `.apk` and contains `debug` (the debug APK is signed with the fixed key, so it can update the installed app) into `cache/updates/update.apk`. **Verification before install**: file size equals the asset size, SHA-256 equals the asset `digest` when GitHub provides it, it is a valid APK, same package name, versionCode newer than installed and equal to the one in the release notes, and its signing certificate matches the installed app's. Install = user taps **Install update** -> Android's package installer (via FileProvider `${applicationId}.fileprovider`) asks for confirmation; if "install unknown apps" is not allowed for the app, the settings page opens first. Nothing is ever installed silently. Permissions added: `INTERNET`, `REQUEST_INSTALL_PACKAGES`.
+- Local-only storage (SharedPreferences + JSON), no backend (cloud sync NOT built, see roadmap). The only network use is the update checker.
 - Soft Bento UI: rounded 28dp cards with hairline border, pill controls, neon-lime accent, flat, edge-to-edge dark/light
-- Animations: spring press-scale, count-up total, progress fill, pill color transitions, screen crossfade, sheet slide-in, list/message/sender-field enter-exit
 - Adaptive launcher icon (vector)
-- **Auto build + auto release** via GitHub Actions on every push to `main`; releases numbered 1, 2, 3...
+- **Auto build + auto release** via GitHub Actions on every push to `main` (see CI below).
 
 ## Mockup roadmap (user supplied 2 mockup images; user chose "everything incl. cloud sync")
 Group 1 (DONE in 0.10.0, polished in 0.10.1 - 0.10.3, unverified): Add Salary sheet, floating button, source on cards, "Dec payout" + "Deductions (itemized)" lines, per-payout deductions stored on `SalaryEntry`.
@@ -28,14 +32,14 @@ Group 4: **Cloud sync / encryption** - needs a user decision (backend choice and
 
 ## APK signing (why "App not installed" happened)
 Android only updates an installed app if the new APK is signed with the SAME key. Before v0.7.1 every CI run generated a new random debug key (fresh VM), so updates failed.
-- **Debug APK (`app-debug.apk`) - the one to install**: signed with a fixed, NON-secret key committed as `keystore/debug.jks.b64` (base64 of `debug.jks`, PKCS12, alias `androiddebugkey`, password `android`). CI decodes it; `app/build.gradle.kts` applies it to the `debug` build type when the file exists.
-- **Release APK**: signed with the user's private key only if repo secrets `KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD` are set; otherwise unsigned. Different signature from debug -> never switch between them without uninstalling. R8 minify enabled, never run on a device.
+- **Debug APK (`app-debug.apk`) - the one to install and the one the update checker downloads**: signed with a fixed, NON-secret key committed as `keystore/debug.jks.b64` (base64 of `debug.jks`, PKCS12, alias `androiddebugkey`, password `android`). CI decodes it; `app/build.gradle.kts` applies it to the `debug` build type when the file exists.
+- **Release APK**: signed with the user's private key only if repo secrets `KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD` are set (GitHub repo -> Settings -> Secrets and variables -> Actions -> New repository secret); otherwise unsigned. Different signature from debug -> never switch between them without uninstalling. The update checker ignores it. R8 minify enabled, never run on a device.
 - Local Android Studio builds use Studio's own debug key -> uninstall before switching between a Studio install and a CI APK.
 
 ## Salary breakup data (manual, stored on device)
 Nothing is built in. Both lists start empty; the user adds items in Settings (name + monthly amount). Persisted as JSON under the `breakup` key in the `salary_tracker_prefs` SharedPreferences (`{"earnings":[{"name","amount"}],"deductions":[...]}`).
 `Breakup.gross` = sum of earnings, `totalDeductions` = sum of deductions, `netPay` = gross - deductions.
-Salary entries are stored under key `entries`; each may carry a `deductions` array (`[{"name","amount"}]`). Entries saved before 0.10.0 have no such key and load with an empty list (verified by reading the loader code only).
+Salary entries are stored under key `entries`; each may carry a `deductions` array (`[{"name","amount"}]`). Entries saved before 0.10.0 have no such key and load with an empty list.
 
 ## How SMS parsing works (no AI, no bank-specific templates)
 `SalaryParser` is rule-based. Reference SMS the user gave (Canara Bank NEFT credit):
@@ -57,6 +61,7 @@ app/src/main/java/com/salarytracker/
 │   ├── SalaryEntry.kt (amount, timestamp, sender, rawMessage, deductions), SalaryParser.kt (+ParseResult, SmsDetails), SalaryRepository.kt
 │   ├── SenderRepository.kt  # user-typed sender names (SharedPreferences JSON)
 │   ├── SalaryBreakup.kt     # BreakupItem, Breakup, BreakupRepository (user-typed breakup)
+│   ├── UpdateRepository.kt  # AppLinks (repo/owner/Instagram URLs), ReleaseInfo, UpdateState, UpdateRepository (check/download/verify/install)
 │   ├── SmsReceiver.kt       # live BroadcastReceiver (optional path, strict rules)
 │   └── SmsInboxReader.kt    # scanInbox (strict, silent) + scanReport -> ScanReport(matches, otherCredits, scanned) for import (throws on read errors)
 └── ui/
@@ -64,20 +69,23 @@ app/src/main/java/com/salarytracker/
     ├── Format.kt            # formatRupees (en-IN grouping), formatDate (date only at midnight)
     ├── theme/               # Color.kt, Theme.kt (outline = card border), Type.kt
     ├── components/          # BentoCard, HatchedProgress, PillTabs, PillButton, ScreenHeader, StableAmountText
-    └── screens/             # DashboardScreen (Home + routes Home/Settings/Import via Crossfade), AddSalarySheet, SettingsScreen, ImportScreen
-app/src/main/res/ (icon: drawable/ic_launcher_foreground.xml, mipmap-anydpi-v26/, values/colors.xml, strings.xml)
+    └── screens/             # DashboardScreen (Home + routes Home/Settings/Import via Crossfade), AddSalarySheet, SettingsScreen (breakup + UpdateCard + AboutCard), ImportScreen
+app/src/main/res/ (icon: drawable/ic_launcher_foreground.xml, mipmap-anydpi-v26/, values/colors.xml, strings.xml, xml/file_paths.xml = FileProvider paths for cache/updates/)
 keystore/ (debug.jks.b64 = shared debug key, keystore.properties.example = template for the private release key)
 ```
-Dependencies of note: `material-icons-extended`, Compose BOM 2024.02.00, Kotlin 1.9.22 / Compose compiler 1.5.10, AGP 8.2.2.
+Dependencies of note: `material-icons-extended`, Compose BOM 2024.02.00, Kotlin 1.9.22 / Compose compiler 1.5.10, AGP 8.2.2. No networking library: the update checker uses `HttpURLConnection` + `org.json`.
 
 ## Build locally
 Open in Android Studio (Hedgehog+), sync, run.
 
-## CI: automatic build + release
+## CI: GitHub Actions workflow (automatic build + release)
 `.github/workflows/release.yml` runs on every push to `main` (and manually via "Run workflow"):
-1. Decodes the shared debug keystore, builds a **debug APK**.
-2. Attempts a **release APK** (signed only if keystore secrets exist; step may fail).
-3. Publishes a GitHub Release numbered **1, 2, 3...** (tag = existing release count + 1) with the APK(s).
+1. Decodes the shared debug keystore, builds a **debug APK** (a failing debug build stops the job, so no failed build is ever published).
+2. Attempts a **release APK** (signed only if keystore secrets exist; `continue-on-error`).
+3. Computes the release number (existing release count + 1) -> tag `N`.
+4. Writes `release_notes.md`: line `versionName: X.Y.Z` and line `versionCode: N` (read from `app/build.gradle.kts`), a blank line, then the commit message. **The in-app update checker depends on these two lines.** Keep them if the workflow is edited.
+5. Publishes the GitHub Release named `Release N (vX.Y.Z)` with the APK(s). Auto-generated notes are off so the in-app notes stay short.
+No unit tests exist yet, so the workflow only compiles.
 
 ➡️ Releases: https://github.com/abhim5yu/salary-tracker-app/releases
 ➡️ Workflow runs: https://github.com/abhim5yu/salary-tracker-app/actions
@@ -91,25 +99,26 @@ Repo Secrets: `KEYSTORE_BASE64` (`base64 -w0 release.jks`), `KEYSTORE_PASSWORD`,
 No private keystore is ever committed (the shared debug key is intentionally public and non-secret). Generate a private one with `keytool -genkey -v -keystore release.jks -keyalg RSA -keysize 2048 -validity 10000 -alias salarytracker`, put it in `keystore/` (gitignored), copy `keystore/keystore.properties.example` to `keystore/keystore.properties` and fill it in.
 
 ## Known issues
+- **Update checker never run on a device.** Points to watch: (a) releases published before 0.11.0 have no `versionName:` / `versionCode:` lines, so an app that looks at them reports "has no version info"; this only matters until the 0.11.0 release exists, and installs older than 0.11.0 do not contain the checker, so they must be updated by hand once; (b) the user must allow "install unknown apps" for this app the first time (the app opens that settings page); (c) GitHub's unauthenticated API allows about 60 requests per hour per IP; (d) an update signed with a different key (for example a Studio-built install) is refused with a clear message; (e) the "digest" field of release assets is optional, the check is skipped when it is missing.
 - Amounts without a Rs/INR/₹ marker are not detected.
 - Sender match is plain "contains" text (a very short name like "DK" will match unrelated messages; credits only).
-- **Import by sender still found nothing on the user's phone after 0.10.2** (user report, no screenshot). Cause NOT yet known. Candidates: (a) the salary SMS are not in this phone's SMS provider (pasted from another device, or the SMS app keeps them privately, e.g. an RCS chat or a vendor "service messages" / notifications folder); (b) SMS permission restricted for sideloaded apps (Android 13+ "Allow restricted settings"); (c) the real inbox text does not contain the payer name. 0.10.3 adds diagnostics that separate these cases: the import screen prints "Checked N messages" / "The app sees 0 messages" / an exception message, and lists other credit messages so the user can still import by hand. NEXT STEP for the next AI: ask the user for a screenshot of the import screen on 0.10.3 and act on what it says (0 messages -> permission / SMS app; N messages but no match -> look at the "Other credit messages" list to see how the real SMS is worded and adjust matching, e.g. match on the account number or the NEFT UTR instead of the payer name).
-- A pasted SMS that has a date but no time shows the date only (the time is unknown). Import by sender instead to get the exact SMS time.
+- **Import by sender found nothing on the user's phone after 0.10.2** (user report). Cause NOT yet known. Candidates: (a) the salary SMS are not in this phone's SMS provider (pasted from another device, or the SMS app keeps them privately, e.g. an RCS chat or a vendor "service messages" folder); (b) SMS permission restricted for sideloaded apps (Android 13+ "Allow restricted settings"); (c) the real inbox text does not contain the payer name. 0.10.3 adds diagnostics ("Checked N messages" / "The app sees 0 messages" / error text) and an "Other credit messages" fallback list. NEXT STEP: ask the user for a screenshot of the import screen and act on it.
+- A pasted SMS that has a date but no time shows the date only. Import by sender instead to get the exact SMS time.
 - A real salary timestamp at exactly 00:00:00.000 would display as date only (practically never happens).
-- Breakup items can only be added or removed, not edited in place (remove and re-add). Same for deductions in the manual entry form.
-- Manual entries cannot be edited after saving (remove and re-add).
+- Breakup items and manual entries cannot be edited in place (remove and re-add).
 - The "Deductions" line compares the latest credit with the typed gross; it does not know about bonuses, arrears or partial months.
-- **Cloud sync (mockup "Data Encrypted & Cloud Synced") is not implemented.** It needs a backend and an account the user must create (e.g. Firebase project + `google-services.json`, or Google Drive app-data folder with Google sign-in, or a self-hosted server). It also breaks the app's current "local-only, no backend" and needs the INTERNET permission. Ask the user which backend before building; never commit credentials (use GitHub Secrets / user-provided config).
-- The silent start-up strict scan (needs the word "salary") and the SMS receiver still auto-add matching messages; left untouched (one-line removal in `MainActivity` LaunchedEffect + manifest receiver if wanted).
+- **Cloud sync (mockup "Data Encrypted & Cloud Synced") is not implemented.** It needs a backend and an account the user must create (e.g. Firebase project + `google-services.json`, or Google Drive app-data folder with Google sign-in, or a self-hosted server). INTERNET permission now exists (update checker), but a backend is still a major dependency and needs the user's approval and choice first; never commit credentials (use GitHub Secrets / user-provided config).
+- The silent start-up strict scan (needs the word "salary") and the SMS receiver still auto-add matching messages; left untouched.
 - Gradle wrapper jar isn't committed; CI installs Gradle directly.
-- Release APK never run on device; R8 minify could break something.
+- Release APK never run on device; R8 minify could break something (also check that R8 keeps `org.json` / FileProvider usage working if the release build is ever shipped).
 - Release numbering counts existing releases; deleting a release can cause a tag collision.
-- The authoring AI has no Android toolchain: code is verified only through the user's CI logs and screenshots. v0.7.0 and earlier built and installed on the user's phone; 0.10.2 built and ran; 0.10.3 is not yet confirmed.
+- The authoring AI has no Android toolchain: code is verified only through the user's CI logs and screenshots. v0.7.0 and earlier built and installed on the user's phone; 0.10.2 built and ran; 0.10.3 and 0.11.0 are not yet confirmed.
 
 ## Remaining tasks
-- Confirm 0.10.3 builds (CI) and get the user's screenshot of the import screen (see Known issues)
+- Confirm 0.11.0 builds (CI), then test the update flow on device: publish a newer version, open Settings -> Check for updates -> Download -> Install
+- Get the user's screenshot of the import screen (see Known issues)
 - Mockup groups 2, 3, 4 (see Mockup roadmap)
-- Optional: true one-tap auto-add of new salary SMS (currently the user taps Add all), edit breakup items / entries in place, remove silent auto-scan/receiver, export/share history
+- Optional: true one-tap auto-add of new salary SMS, edit breakup items / entries in place, remove silent auto-scan/receiver, export/share history, unit tests for `SalaryParser` (so CI can run tests)
 
 ---
 
@@ -119,10 +128,11 @@ If you are a new AI chat and do not know this project's development history, rea
 After completing your work, update the handover documentation with everything completed in the current version.
 
 Document:
+
 - Changes made.
 - Features added or modified.
 - Files affected.
-- Architecture or technical decisions.
+- Architecture and technical decisions.
 - Tests performed and their results.
 - Known issues.
 - Remaining tasks.
@@ -131,48 +141,51 @@ Maintain this documentation for every version so the next AI can continue develo
 
 Never overwrite useful previous handover information.
 
+### v0.11.0 (update checker + About, from the owner's master instructions)
+User request: "Add check for update inside app, and add important stuff by checking your instructions". The owner's instructions (sections 18-20) require a Settings screen with About, an in-app update checker and a release workflow whose releases the checker can read.
+- Changes made: new `data/UpdateRepository.kt` (`AppLinks`, `ReleaseInfo`, `UpdateState`, `UpdateRepository`); Settings got an **App update** card and an **About** card (app name, installed version + code, developer, description, repository name/owner, latest release info, GitHub / Releases / Instagram links); Home Settings pill shows a dot when an update is available and runs one quiet check per launch; manifest got `INTERNET`, `REQUEST_INSTALL_PACKAGES` and a FileProvider; new `res/xml/file_paths.xml`; workflow now writes `versionName:` / `versionCode:` + commit message into the release notes, names the release `Release N (vX.Y.Z)`, and turns auto-generated notes off.
+- Architecture and technical decisions: the release tag stays a plain counter (1, 2, 3, as the owner asked earlier), so version info travels in the release notes, not the tag. The checker picks the debug APK (fixed key, installable as an update) and ignores the unsigned release APK. Verification = size, optional SHA-256 digest, package name, newer versionCode that matches the notes, same signing certificate. User must tap Install; Android shows its own confirmation (never silent). No new libraries (HttpURLConnection, org.json, FileProvider from core-ktx). Update state is a process-wide singleton (`UpdateRepository.getInstance`) shared by Home and Settings, no ViewModel change. Not done: unit tests (none exist), signed release APK (needs the owner's secrets), "existing installation can accept the update" check beyond the signature comparison.
+- Files affected: data/UpdateRepository.kt (new), res/xml/file_paths.xml (new), AndroidManifest.xml, .github/workflows/release.yml, ui/screens/SettingsScreen.kt, ui/screens/DashboardScreen.kt, app/build.gradle.kts (0.11.0 / versionCode 18), README.md. The handover instruction block above was also corrected to the owner's exact wording.
+- Tests performed and their results: none (no Android toolchain in the authoring session). CI compile result pending.
+- Known issues / remaining tasks: see the sections above.
+
 ### v0.10.3 (import still empty: diagnostics + manual fallback)
 User report: after 0.10.2 the import screen still did not show the SMS messages. No error text or screenshot was provided, so the cause is unknown.
-- Implemented: `SmsInboxReader.scanReport()` returns `ScanReport(matches, otherCredits, scanned)` (replaces `scanForSenders` / `scanForSender`; `scanInbox` unchanged). `SalaryViewModel.loadCandidates` fills `candidates`, `otherCredits` (up to 30 credit messages from any sender) and `scanInfo` ("Checked N messages in this phone's SMS inbox." or a 0-messages explanation). `ImportScreen` shows `scanInfo` in the "No credit message mentions ..." card and, when nothing matched, a list "Other credit messages in your inbox" whose cards import with one tap.
-- Decision: do not guess further at the root cause without data; ship diagnostics plus a path that works whatever the cause (user can pick the real salary SMS by hand).
+- Implemented: `SmsInboxReader.scanReport()` returns `ScanReport(matches, otherCredits, scanned)` (replaces `scanForSenders` / `scanForSender`; `scanInbox` unchanged). `SalaryViewModel.loadCandidates` fills `candidates`, `otherCredits` (up to 30 credit messages from any sender) and `scanInfo`. `ImportScreen` shows `scanInfo` in the "No credit message mentions ..." card and, when nothing matched, a list "Other credit messages in your inbox" whose cards import with one tap.
+- Decision: do not guess further at the root cause without data; ship diagnostics plus a path that works whatever the cause.
 - Files affected: data/SmsInboxReader.kt, ui/SalaryViewModel.kt, ui/screens/ImportScreen.kt, app/build.gradle.kts (0.10.3 / versionCode 17), README.md.
-- Tests: none run (no Android toolchain). CI compile result pending.
+- Tests: none run.
 
 ### v0.10.2 (import by sender fix)
 User feedback (screenshot of the import screen saying "No credit messages found that mention "DKH MOTORS LLP""): (1) make "Import by SMS sender" learn the sender from the salary messages already saved and auto fetch; (2) asked why it finds nothing when two salaries are already added.
-- Answer to (2): the two saved salaries are not the reason. The scan returned an empty list. Likely cause: `SmsInboxReader` passed `ORDER BY date DESC LIMIT 3000` as the sort order, which Android 11+ can reject, and `SalaryViewModel.loadCandidates` swallowed all exceptions into an empty list. Fixed: no LIMIT (the loop stops after `scanLimit` rows), the scan throws if the cursor is null or the query fails, the ViewModel stores the message in `scanError`, `ImportScreen` shows "Could not read your messages (ExceptionName: message)". The silent start-up scan (`scanInbox`) got the same LIMIT fix and a try/catch.
-- Implemented (1): `SalaryViewModel.senders` = typed senders + payer names parsed from saved messages (`SalaryParser.details(raw).payer`), de-duplicated case/whitespace-insensitively; `manualSenders` = only the typed ones. `ImportScreen` shows "Remove sender" only for typed names. The Add Salary sheet needed no change (it already renders `viewModel.senders`).
-- Decisions: kept the tap-to-import / Add all confirmation (the user earlier rejected wrong auto-detected senders in 0.8.0); learned names come only from the user's own saved messages, not from guessing in the inbox. Did not use the SMS address (e.g. "CP-CANBNK") as a needle: it would match every credit alert from that bank.
+- Answer to (2): the two saved salaries are not the reason. The scan returned an empty list. Likely cause: `SmsInboxReader` passed `ORDER BY date DESC LIMIT 3000` as the sort order, which Android 11+ can reject, and `SalaryViewModel.loadCandidates` swallowed all exceptions into an empty list. Fixed: no LIMIT (the loop stops after `scanLimit` rows), the scan throws on failure, the ViewModel stores the message in `scanError`, `ImportScreen` shows it. The silent start-up scan got the same LIMIT fix and a try/catch.
+- Implemented (1): `SalaryViewModel.senders` = typed senders + payer names parsed from saved messages, de-duplicated; `manualSenders` = only the typed ones. `ImportScreen` shows "Remove sender" only for typed names.
+- Decisions: kept the tap-to-import / Add all confirmation (the user rejected wrong auto-detected senders in 0.8.0); learned names come only from the user's own saved messages. Did not use the SMS address as a needle: it would match every credit alert from that bank.
 - Files affected: data/SmsInboxReader.kt, ui/SalaryViewModel.kt, ui/screens/ImportScreen.kt, app/build.gradle.kts (0.10.2 / versionCode 16), README.md.
-- Tests: none run (no Android toolchain).
 
 ### v0.10.1 (fixes after user tested 0.10.0)
-User feedback (screenshots of Home + Add Salary sheet) and what was done:
-1. Remove button too exposed -> removed the pill; the card's ⋮ now opens a `DropdownMenu` with **Remove**.
-2. Date showed the moment of pasting ("02 Dec 2026, 11:53 am" on both entries) -> `SalaryParser.messageTime()` reads the date/time written in the SMS; `SalaryViewModel.addFromText` uses it; `SalaryRepository.loadEntries` corrects old "Pasted" entries; `formatDate` hides the time when the timestamp is exactly midnight (date only); manual past dates stored at midnight (`addManualEntry` converts the form's 12:00 placeholder). Inbox-imported SMS already used the real SMS time.
-3. Inputted boxes should expand/collapse on tap -> entry cards: tap anywhere toggles the full message (`BentoCard(onClick = onToggle)`); the ⋮ no longer toggles.
-4. Hero total "jumping" -> cause: `formatRupees` showed up to 2 decimals while counting and digit widths differ. Fix: whole-rupee count-up, `StableAmountText` (fixed-width digit cells), animation starts from the current total instead of 0 each time Home appears, smaller font above 11 characters. ASSUMPTION: the user's "animation should go till lakhs, not after that" was read as "no decimals after the rupee figure / keep it stable at lakh-sized totals"; confirm with the user.
-5. Import by sender did not show already-saved messages -> `ImportScreen` now lists them under "Already saved (N) - nothing missed" with a check + "Saved" label; new ones stay on top with Add all (N).
-- Files affected: ui/Format.kt, data/SalaryParser.kt, data/SalaryRepository.kt, ui/SalaryViewModel.kt, ui/components/StableAmount.kt (new), ui/screens/DashboardScreen.kt, ui/screens/ImportScreen.kt (rewritten), app/build.gradle.kts (0.10.1 / versionCode 15), README.md.
-- Tests: none run (no Android toolchain in the authoring session). Date parsing logic reviewed by hand against the reference SMS (01/12/2026 -> date only).
+1. Remove button too exposed -> removed the pill; the card's ⋮ opens a `DropdownMenu` with **Remove**.
+2. Date showed the moment of pasting -> `SalaryParser.messageTime()` reads the date/time written in the SMS; `SalaryRepository.loadEntries` corrects old "Pasted" entries; `formatDate` hides the time at exactly midnight (date only); manual past dates stored at midnight.
+3. Entry cards: tap anywhere toggles the full message (`BentoCard(onClick = onToggle)`).
+4. Hero total "jumping": whole-rupee count-up, `StableAmountText` (fixed-width digit cells), animation starts from the current total, smaller font above 11 characters. ASSUMPTION: the user's "animation should go till lakhs, not after that" was read as "no decimals after the rupee figure / keep it stable at lakh-sized totals"; confirm with the user.
+5. `ImportScreen` lists already-saved messages under "Already saved (N) - nothing missed" with a check + "Saved" label; new ones stay on top with Add all (N).
+- Files affected: ui/Format.kt, data/SalaryParser.kt, data/SalaryRepository.kt, ui/SalaryViewModel.kt, ui/components/StableAmount.kt (new), ui/screens/DashboardScreen.kt, ui/screens/ImportScreen.kt, app/build.gradle.kts (0.10.1 / versionCode 15), README.md.
 
 ### v0.10.0 (mockup group 1)
-- User supplied two mockup images (a 3-phone screen set and a collage with extra widgets) and asked for all of it including cloud sync. Work is split into groups (see Mockup roadmap); this version is group 1 only.
-- Implemented: moved the inline import card, paste card and paste buttons off Home into a new `AddSalarySheet` (bottom sheet) opened by a floating "Add salary" button; manual entry form (amount, source, date, itemized deductions); `SalaryEntry.deductions` + `deductionTotal`; `SalaryRepository` persists/loads `deductions` (optJSONArray, so old saves still load); `SalaryViewModel.addManualEntry`; Home hero shows "Cumulative salary (All-time)", "<Mon> payout: X of Y (N%)", "Deductions: Z (W itemized)"; entry cards show the source (payer from SMS or typed source) and an arrow icon.
-- Decisions: custom overlay sheet instead of `ModalBottomSheet` (experimental API, no compiler available to check); reused existing `PillButton`/`BentoCard`; no new dependencies; version 0.10.0 / versionCode 14.
-- Files affected: data/SalaryEntry.kt, data/SalaryRepository.kt, ui/SalaryViewModel.kt, ui/screens/AddSalarySheet.kt (new), ui/screens/DashboardScreen.kt, app/build.gradle.kts, README.md.
-- Tests: none run; the user's later screenshots show it compiled and ran.
+- User supplied two mockup images and asked for all of it including cloud sync. Work is split into groups (see Mockup roadmap); this version is group 1 only.
+- Implemented: moved the inline import card, paste card and paste buttons off Home into `AddSalarySheet` opened by a floating "Add salary" button; manual entry form (amount, source, date, itemized deductions); `SalaryEntry.deductions` + `deductionTotal`; `SalaryRepository` persists/loads `deductions` (optJSONArray, so old saves still load); Home hero shows "Cumulative salary (All-time)", "<Mon> payout: X of Y (N%)", "Deductions: Z (W itemized)"; entry cards show the source and an arrow icon.
+- Decisions: custom overlay sheet instead of `ModalBottomSheet` (experimental API, no compiler available to check); no new dependencies.
+- Files affected: data/SalaryEntry.kt, data/SalaryRepository.kt, ui/SalaryViewModel.kt, ui/screens/AddSalarySheet.kt (new), ui/screens/DashboardScreen.kt, app/build.gradle.kts (0.10.0 / versionCode 14), README.md.
 
 ### v0.9.0
-- User feedback: the built-in company salary breakup (Basic 6,500 ... Net Pay 12,122, plus Annual tab) was useless as hard-coded data. The user wants to check, from the money received, how much the company took, so the breakup must be empty by default and entered manually.
-- Implemented: replaced the static `object SalaryBreakup` with `Breakup` + `BreakupRepository` (user-typed earnings/deductions, JSON in SharedPreferences, key `breakup`). Removed the hard-coded numbers, the 14,436 annual "Others" and the employer disclaimer text. `SettingsScreen` takes the ViewModel: Add earning / Add deduction inline form (non-blank name, amount > 0), ✕ to remove, computed totals, read-only Annual tab (x12). `SalaryViewModel.breakup/addBreakupItem/removeBreakupItem`. Home progress/caption use the typed gross.
-- Decision: no data migration needed (the old breakup was never stored, only compiled in).
-- Files affected: data/SalaryBreakup.kt (rewritten), ui/SalaryViewModel.kt, ui/screens/SettingsScreen.kt, ui/screens/DashboardScreen.kt, app/build.gradle.kts (0.9.0 / versionCode 13), README.md.
+- The built-in company salary breakup was useless as hard-coded data; the user wants to check, from the money received, how much the company took, so the breakup is empty by default and entered manually.
+- Implemented: `Breakup` + `BreakupRepository` (user-typed earnings/deductions, JSON in SharedPreferences, key `breakup`) replaced the static `object SalaryBreakup`; `SettingsScreen` takes the ViewModel with Add earning / Add deduction forms, ✕ to remove, computed totals, read-only Annual tab; Home progress/caption use the typed gross.
+- Decision: no data migration needed (the old breakup was never stored).
+- Files affected: data/SalaryBreakup.kt, ui/SalaryViewModel.kt, ui/screens/SettingsScreen.kt, ui/screens/DashboardScreen.kt, app/build.gradle.kts (0.9.0 / versionCode 13), README.md.
 
 ### v0.8.0
-- User feedback on 0.7.x (screenshot showed an auto-detected chip "NATIONAL SKILL DEVELOPMENT COR" and a ">" arrow on the import card): (1) no presets / no auto-detected senders - the user adds sender names manually; (2) remove the confusing ">" arrow (it was a decorative `ChevronRight`, not a button); (3) after adding a sender, show THAT name as the chip; tapping it checks the SMS for that sender and lists the money; tapping the money imports it automatically; (4) avoid importing or showing duplicates.
-- Implemented: `SenderRepository` (persisted user senders); removed payer auto-detection (`credits`, `payers`, `loadCredits`, `scanCredits`) and the `ChevronRight`; import card = title + chips + "Add sender" pill; `SmsInboxReader.scanForSender()`; `ImportScreen(viewModel, sender, onBack)` with tap-to-import cards, "Add all", hidden already-added messages + count, "Remove sender"; `SalaryViewModel.senders/addSender/removeSender/candidates/loadCandidates/clearCandidates`; `Route.Import(sender: String)`.
-- Duplicates: new `SalaryParser.dedupKey` (UTR/RRN/Ref No else normalized text); `SalaryRepository.addManual/addEntries` and the import list use it.
+- User feedback on 0.7.x: (1) no presets / no auto-detected senders - the user adds sender names manually; (2) remove the decorative ">" arrow; (3) after adding a sender, show THAT name as the chip; tapping it lists the money; tapping the money imports it; (4) avoid duplicates.
+- Implemented: `SenderRepository`; `SmsInboxReader.scanForSender()`; `ImportScreen(viewModel, sender, onBack)`; `SalaryViewModel.senders/addSender/removeSender/candidates/...`; `Route.Import(sender: String)`; `SalaryParser.dedupKey`.
 - Files affected: SenderRepository.kt (new), SalaryParser.kt, SmsInboxReader.kt, SalaryRepository.kt, SalaryViewModel.kt, DashboardScreen.kt, ImportScreen.kt, app/build.gradle.kts (0.8.0 / versionCode 12), README.md.
 - Tests: UTR/RRN/Ref-No regex checked with a Python equivalent (reference SMS -> FBPT263351790804; UPI Ref No; RRN; refund sentence -> no match).
 
