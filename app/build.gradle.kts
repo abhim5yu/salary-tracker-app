@@ -26,8 +26,8 @@ android {
         applicationId = "com.salarytracker"
         minSdk = 26
         targetSdk = 34
-        versionCode = 21
-        versionName = "0.14.0"
+        versionCode = 22
+        versionName = "0.15.0"
     }
 
     signingConfigs {
