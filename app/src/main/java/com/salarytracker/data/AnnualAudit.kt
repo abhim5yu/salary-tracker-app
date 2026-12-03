@@ -62,7 +62,8 @@ data class AuditMonth(
     val lowerDeductions: Double get() = if (difference < 0.0) -difference else 0.0
 }
 
-data class AuditLine(val name: String, val monthly: Double, /** monthly x covered months only. */ val total: Double)
+/** One breakup line; [total] = monthly x covered months only. */
+data class AuditLine(val name: String, val monthly: Double, val total: Double)
 
 data class AnnualAudit(
     val fyStartYear: Int,
@@ -108,6 +109,8 @@ object AnnualAuditor {
 
     const val MONTHS = 12
 
+    private fun r(value: Double): Double = Reconciliation.round2(value)
+
     /**
      * Audits the financial year starting 1 April [fyStartYear].
      * [now] decides which uncovered months are MISSING (not after now) and which are UPCOMING.
@@ -121,7 +124,6 @@ object AnnualAuditor {
         zone: ZoneId = ZoneId.systemDefault(),
         leaveDeductions: Map<YearMonth, Double> = emptyMap()
     ): AnnualAudit {
-        val r = Reconciliation::round2
         val hasBreakup = breakup.gross > 0.0
         val gross = if (hasBreakup) r(breakup.gross) else 0.0
         val configured = if (hasBreakup) r(breakup.totalDeductions) else 0.0
@@ -137,11 +139,11 @@ object AnnualAuditor {
             }
             val leave = if (hasBreakup) r(leaveDeductions[m] ?: 0.0) else 0.0
             val expectedNet = if (hasBreakup) r(gross - leave - configured) else 0.0
-            val covered = state == MonthState.COVERED
-            val difference = if (hasBreakup && covered) r(expectedNet - s.received) else 0.0
-            val implied = if (hasBreakup && covered) r(gross - s.received) else 0.0
-            val categorised = if (covered) s.categorised else 0.0
-            val unexplained = if (hasBreakup && covered) r(difference - categorised) else 0.0
+            val isCovered = state == MonthState.COVERED
+            val difference = if (hasBreakup && isCovered) r(expectedNet - s.received) else 0.0
+            val implied = if (hasBreakup && isCovered) r(gross - s.received) else 0.0
+            val categorised = if (isCovered) s.categorised else 0.0
+            val unexplained = if (hasBreakup && isCovered) r(difference - categorised) else 0.0
             AuditMonth(
                 month = m,
                 state = state,
@@ -150,7 +152,7 @@ object AnnualAuditor {
                 leaveDeduction = leave,
                 expectedDeductions = configured,
                 expectedNet = expectedNet,
-                received = if (covered) s.received else 0.0,
+                received = if (isCovered) s.received else 0.0,
                 impliedDeductions = implied,
                 difference = difference,
                 categorised = categorised,
