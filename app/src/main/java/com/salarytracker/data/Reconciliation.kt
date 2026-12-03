@@ -40,6 +40,28 @@ data class MonthSummary(
     val progress: Float get() = if (gross <= 0.0) 0f else (received / gross).toFloat().coerceIn(0f, 1f)
 }
 
+/**
+ * One Indian financial year (1 April startMonth.year -> 31 March the next year), summed from the
+ * [MonthSummary] of every month in it that actually has a payout. Used by the All History FY
+ * selector; never changes anything a [MonthSummary] already means, just totals it up.
+ */
+data class YearSummary(
+    val startMonth: YearMonth,
+    val endMonth: YearMonth,
+    val count: Int,
+    val hasBreakup: Boolean,
+    val gross: Double,
+    val received: Double,
+    val expectedNet: Double,
+    val difference: Double,
+    val categorised: Double,
+    val unexplained: Double,
+    val itemized: Double
+) {
+    /** "2026-27" style label for the financial year this summary covers. */
+    val label: String get() = startMonth.year.toString() + "-" + (endMonth.year % 100).toString().padStart(2, '0')
+}
+
 object Reconciliation {
 
     fun round2(value: Double): Double = Math.round(value * 100.0) / 100.0
@@ -99,6 +121,58 @@ object Reconciliation {
             categorised = categorised,
             unexplained = unexplained,
             totalShortfall = shortfall
+        )
+    }
+
+    /** The Indian financial year (starts 1 April) a given month falls in, as its starting calendar year. */
+    fun financialYearOf(month: YearMonth): Int = if (month.monthValue >= 4) month.year else month.year - 1
+
+    /** Financial years (starting year) from the earliest entry to the current one; just the current FY when empty. */
+    fun financialYearRange(
+        entries: List<SalaryEntry>,
+        now: YearMonth,
+        zone: ZoneId = ZoneId.systemDefault()
+    ): List<Int> {
+        val currentFy = financialYearOf(now)
+        if (entries.isEmpty()) return listOf(currentFy)
+        val fys = entries.map { financialYearOf(monthOf(it.timestamp, zone)) }
+        val first = fys.min()
+        val last = maxOf(fys.max(), currentFy)
+        return (first..last).toList()
+    }
+
+    /**
+     * Sums the [MonthSummary] of every month in the financial year [fyStartYear] (1 April
+     * [fyStartYear] to 31 March [fyStartYear]+1) that has at least one payout. A month with nothing
+     * recorded contributes nothing (no phantom "expected but received 0" entries).
+     */
+    fun summarizeFinancialYear(
+        entries: List<SalaryEntry>,
+        breakup: Breakup,
+        fyStartYear: Int,
+        zone: ZoneId = ZoneId.systemDefault()
+    ): YearSummary {
+        val start = YearMonth.of(fyStartYear, 4)
+        val end = YearMonth.of(fyStartYear + 1, 3)
+        val months = mutableListOf<YearMonth>()
+        var m = start
+        while (!m.isAfter(end)) {
+            months.add(m)
+            m = m.plusMonths(1)
+        }
+        val withData = months.map { summarize(entries, breakup, it, zone) }.filter { it.count > 0 }
+        return YearSummary(
+            startMonth = start,
+            endMonth = end,
+            count = withData.sumOf { it.count },
+            hasBreakup = breakup.gross > 0.0,
+            gross = round2(withData.sumOf { it.gross }),
+            received = round2(withData.sumOf { it.received }),
+            expectedNet = round2(withData.sumOf { it.expectedNet }),
+            difference = round2(withData.sumOf { it.difference }),
+            categorised = round2(withData.sumOf { it.categorised }),
+            unexplained = round2(withData.sumOf { it.unexplained }),
+            itemized = round2(withData.sumOf { it.itemized })
         )
     }
 }
