@@ -132,4 +132,25 @@ class ReconciliationTest {
         val s = Reconciliation.summarize(listOf(entry(6500.0, ts(2026, 12, 2))), breakup, dec, zone)
         assertEquals(0.5f, s.progress, 0.0001f)
     }
+
+    @Test
+    fun discrepancyResolver_negativeDeductionItemExplainsAnOverpayment() {
+        // Overtime/Bonus from the discrepancy resolver is stored as a NEGATIVE itemized amount,
+        // since it explains why received was MORE than expected, not a deduction.
+        val e = entry(13500.0, ts(2026, 12, 2), listOf(BreakupItem("Overtime / Bonus", -1378.0)))
+        val s = Reconciliation.summarize(listOf(e), breakup, dec, zone)
+        assertEquals(-1378.0, s.difference, 0.001)
+        assertEquals(-1378.0, s.categorised, 0.001)
+        assertEquals(0.0, s.unexplained, 0.001)
+    }
+
+    @Test
+    fun discrepancyResolver_lossOfPayItemExplainsAShortfall() {
+        // Loss of Pay is stored as a POSITIVE itemized amount: it explains why received was LESS.
+        val e = entry(11314.0, ts(2026, 12, 2), listOf(BreakupItem("Loss of Pay", 808.0)))
+        val s = Reconciliation.summarize(listOf(e), breakup, dec, zone)
+        assertEquals(808.0, s.difference, 0.001)
+        assertEquals(808.0, s.categorised, 0.001)
+        assertEquals(0.0, s.unexplained, 0.001)
+    }
 }
