@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
@@ -64,6 +65,9 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -218,190 +222,206 @@ private fun HomeScreen(
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
-        LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 132.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
-        ) {
-            // ---- Header: label + Settings ----
-            item {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(
-                            modifier = Modifier
-                                .size(14.dp)
-                                .rotate(45f)
-                                .clip(RoundedCornerShape(4.dp))
-                                .background(NeonLime)
-                        )
-                        Spacer(Modifier.width(14.dp))
-                        Text(
-                            "Total salary",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.onBackground
-                        )
-                    }
-                    Box {
-                        PillButton(
-                            text = "Settings",
-                            icon = Icons.Rounded.Settings,
-                            filled = false,
-                            onClick = onOpenSettings,
-                            horizontalPadding = 18.dp,
-                            verticalPadding = 12.dp
-                        )
-                        if (updateAvailable) {
+        // The list and the Add salary button are stacked (not overlaid): the list gets whatever height
+        // is left above the button's bar, so the button can never sit on top of a card or its text,
+        // whatever the screen height or font size.
+        Column(modifier = Modifier.fillMaxSize()) {
+            LazyColumn(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth(),
+                contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                // ---- Header: label + Settings ----
+                item {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
                             Box(
                                 modifier = Modifier
-                                    .align(Alignment.TopEnd)
-                                    .padding(top = 8.dp, end = 12.dp)
-                                    .size(10.dp)
-                                    .clip(CircleShape)
+                                    .size(14.dp)
+                                    .rotate(45f)
+                                    .clip(RoundedCornerShape(4.dp))
                                     .background(NeonLime)
                             )
-                        }
-                    }
-                }
-            }
-
-            // ---- Hero: all-time total of money received in the bank ----
-            item {
-                BentoCard(modifier = Modifier.fillMaxWidth()) {
-                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        StableAmountText(
-                            text = totalText,
-                            fontSize = if (totalText.length > 11) 44.sp else 54.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        Text(
-                            text = "Received in bank, all-time (not gross)",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.secondary
-                        )
-                    }
-                }
-            }
-
-            // ---- Selected month: gross, deductions, received, reconciliation (or empty state) ----
-            if (entries.isEmpty()) {
-                item {
-                    BentoCard(modifier = Modifier.fillMaxWidth()) {
-                        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                            Spacer(Modifier.width(14.dp))
                             Text(
-                                "No salary records yet",
+                                "Total salary",
                                 style = MaterialTheme.typography.titleMedium,
-                                color = MaterialTheme.colorScheme.onSurface
+                                color = MaterialTheme.colorScheme.onBackground
                             )
-                            Text(
-                                "Paste a salary SMS, import it by sender, or type it in. Then add your salary breakup in Settings to see how much was deducted.",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.secondary
-                            )
+                        }
+                        Box(
+                            modifier = Modifier.semantics(mergeDescendants = true) {
+                                if (updateAvailable) stateDescription = "Update available"
+                            }
+                        ) {
                             PillButton(
-                                text = "Add salary",
-                                icon = Icons.Rounded.Add,
-                                onClick = { showSheet = true },
-                                horizontalPadding = 20.dp,
+                                text = "Settings",
+                                icon = Icons.Rounded.Settings,
+                                filled = false,
+                                onClick = onOpenSettings,
+                                horizontalPadding = 18.dp,
                                 verticalPadding = 12.dp
                             )
-                        }
-                    }
-                }
-            } else {
-                item {
-                    MonthCard(
-                        s = summary,
-                        canPrev = monthIndex > 0,
-                        canNext = monthIndex in 0 until months.size - 1,
-                        onPrev = { if (monthIndex > 0) pickedMonth = months[monthIndex - 1] },
-                        onNext = { if (monthIndex in 0 until months.size - 1) pickedMonth = months[monthIndex + 1] },
-                        onReviewDifference = { showDiscrepancySheet = true }
-                    )
-                }
-            }
-
-            // ---- Latest / All history ----
-            item {
-                PillTabs(
-                    options = listOf("Latest", "All history"),
-                    icons = listOf(Icons.Outlined.Schedule, Icons.Outlined.History),
-                    selectedIndex = tabIndex,
-                    onSelected = { tabIndex = it }
-                )
-            }
-
-            // ---- All history extras: Financial Year selector, year totals, search ----
-            if (tabIndex == 1 && entries.isNotEmpty()) {
-                item {
-                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Row(
-                            modifier = Modifier.horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            years.forEach { y ->
-                                PillButton(
-                                    text = "FY " + y.toString() + "-" + ((y + 1) % 100).toString().padStart(2, '0'),
-                                    filled = y == fyYear,
-                                    onClick = { pickedYear = y },
-                                    horizontalPadding = 14.dp,
-                                    verticalPadding = 8.dp
+                            if (updateAvailable) {
+                                Box(
+                                    modifier = Modifier
+                                        .align(Alignment.TopEnd)
+                                        .padding(top = 8.dp, end = 12.dp)
+                                        .size(10.dp)
+                                        .clip(CircleShape)
+                                        .background(NeonLime)
                                 )
                             }
                         }
-                        FinancialYearCard(yearSummary)
-                        SheetField(
-                            historySearch,
-                            { historySearch = it },
-                            "Search by amount, source or date"
-                        )
-                        if (visibleEntries.isEmpty()) {
+                    }
+                }
+
+                // ---- Hero: all-time total of money received in the bank ----
+                item {
+                    BentoCard(modifier = Modifier.fillMaxWidth()) {
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            StableAmountText(
+                                text = totalText,
+                                fontSize = if (totalText.length > 11) 44.sp else 54.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
                             Text(
-                                "No transactions match this search in FY " + yearSummary.label + ".",
+                                text = "Received in bank, all-time (not gross)",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.secondary
                             )
                         }
                     }
                 }
-            }
 
-            // ---- Entries ----
-            items(
-                visibleEntries,
-                key = { it.id }
-            ) { entry ->
-                AnimatedVisibility(
-                    visible = true,
-                    enter = fadeIn(tween(300)) + expandVertically(tween(300)),
-                    exit = fadeOut(tween(200)) + shrinkVertically(tween(200))
-                ) {
-                    EntryCard(
-                        entry = entry,
-                        expanded = expandedKey == entry.id,
-                        onToggle = { expandedKey = if (expandedKey == entry.id) null else entry.id },
-                        onRemove = { viewModel.remove(entry) },
-                        onOpenDetail = { onOpenDetail(entry.id) }
+                // ---- Selected month: gross, deductions, received, reconciliation (or empty state) ----
+                if (entries.isEmpty()) {
+                    item {
+                        BentoCard(modifier = Modifier.fillMaxWidth()) {
+                            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                                Text(
+                                    "No salary records yet",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    "Paste a salary SMS, import it by sender, or type it in. Then add your salary breakup in Settings to see how much was deducted.",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.secondary
+                                )
+                                PillButton(
+                                    text = "Add salary",
+                                    icon = Icons.Rounded.Add,
+                                    onClick = { showSheet = true },
+                                    horizontalPadding = 20.dp,
+                                    verticalPadding = 12.dp
+                                )
+                            }
+                        }
+                    }
+                } else {
+                    item {
+                        MonthCard(
+                            s = summary,
+                            canPrev = monthIndex > 0,
+                            canNext = monthIndex in 0 until months.size - 1,
+                            onPrev = { if (monthIndex > 0) pickedMonth = months[monthIndex - 1] },
+                            onNext = { if (monthIndex in 0 until months.size - 1) pickedMonth = months[monthIndex + 1] },
+                            onReviewDifference = { showDiscrepancySheet = true }
+                        )
+                    }
+                }
+
+                // ---- Latest / All history ----
+                item {
+                    PillTabs(
+                        options = listOf("Latest", "All history"),
+                        icons = listOf(Icons.Outlined.Schedule, Icons.Outlined.History),
+                        selectedIndex = tabIndex,
+                        onSelected = { tabIndex = it }
                     )
                 }
+
+                // ---- All history extras: Financial Year selector, year totals, search ----
+                if (tabIndex == 1 && entries.isNotEmpty()) {
+                    item {
+                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Row(
+                                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                years.forEach { y ->
+                                    PillButton(
+                                        text = "FY " + y.toString() + "-" + ((y + 1) % 100).toString().padStart(2, '0'),
+                                        filled = y == fyYear,
+                                        onClick = { pickedYear = y },
+                                        horizontalPadding = 14.dp,
+                                        verticalPadding = 8.dp
+                                    )
+                                }
+                            }
+                            FinancialYearCard(yearSummary)
+                            SheetField(
+                                historySearch,
+                                { historySearch = it },
+                                "Search by amount, source or date"
+                            )
+                            if (visibleEntries.isEmpty()) {
+                                Text(
+                                    "No transactions match this search in FY " + yearSummary.label + ".",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.secondary
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // ---- Entries ----
+                items(
+                    visibleEntries,
+                    key = { it.id }
+                ) { entry ->
+                    AnimatedVisibility(
+                        visible = true,
+                        enter = fadeIn(tween(300)) + expandVertically(tween(300)),
+                        exit = fadeOut(tween(200)) + shrinkVertically(tween(200))
+                    ) {
+                        EntryCard(
+                            entry = entry,
+                            expanded = expandedKey == entry.id,
+                            onToggle = { expandedKey = if (expandedKey == entry.id) null else entry.id },
+                            onRemove = { viewModel.remove(entry) },
+                            onOpenDetail = { onOpenDetail(entry.id) }
+                        )
+                    }
+                }
+            }
+
+            // ---- Add salary button bar (same bottom-right position as before, below the list) ----
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(MaterialTheme.colorScheme.background)
+                    .padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 12.dp),
+                horizontalArrangement = Arrangement.End
+            ) {
+                PillButton(
+                    text = "Add salary",
+                    icon = Icons.Rounded.Add,
+                    onClick = { showSheet = true },
+                    horizontalPadding = 22.dp,
+                    verticalPadding = 16.dp
+                )
             }
         }
-
-        // ---- Floating Add salary button (kept clear of content by the 132.dp bottom inset above) ----
-        PillButton(
-            text = "Add salary",
-            icon = Icons.Rounded.Add,
-            onClick = { showSheet = true },
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .padding(end = 20.dp, bottom = 24.dp),
-            horizontalPadding = 22.dp,
-            verticalPadding = 16.dp
-        )
 
         // ---- Scrim + Add Salary sheet ----
         AnimatedVisibility(
@@ -468,9 +488,10 @@ private fun HomeScreen(
 
 /**
  * One month: gross, itemized deductions and received, then a compact reconciliation summary
- * (Difference, and Unexplained when it doesn't match) with the detailed rows (Expected net,
- * Received in bank, Itemized on this month's payouts) tucked behind a collapsed "Details" row so
- * the card stays scannable. Nothing is hidden for good - all figures are one tap away.
+ * (Difference, and Unexplained whenever an unexplained amount exists) with the detailed rows
+ * (Expected net, Received in bank, Itemized on this month's payouts) tucked behind a collapsed
+ * "Details" row so the card stays scannable. Nothing is hidden for good - all figures are one tap away.
+ * Unexplained and Review difference sit OUTSIDE the collapsible part, so they are always visible.
  */
 @Composable
 private fun MonthCard(
@@ -496,14 +517,16 @@ private fun MonthCard(
                         label,
                         style = MaterialTheme.typography.titleMedium,
                         color = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.padding(horizontal = 8.dp)
+                        maxLines = 1,
+                        modifier = Modifier.padding(horizontal = 4.dp)
                     )
                     ArrowButton(Icons.Rounded.ChevronRight, "Next month", canNext, onNext)
                 }
                 Text(
                     text = if (s.count == 1) "1 payout" else s.count.toString() + " payouts",
                     style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.secondary
+                    color = MaterialTheme.colorScheme.secondary,
+                    maxLines = 1
                 )
             }
 
@@ -528,7 +551,10 @@ private fun MonthCard(
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurface
                 )
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.Bottom
+                ) {
                     Metric("Gross", formatRupees(s.gross), Modifier.weight(1f))
                     Metric("Itemized deductions", "-" + formatRupees(s.itemized), Modifier.weight(1f))
                     Metric("Received", formatRupees(s.received), Modifier.weight(1f))
@@ -536,22 +562,26 @@ private fun MonthCard(
 
                 val diff = s.difference
                 val matches = abs(diff) < 0.005
+                // An unexplained amount exists whenever the gap is not (fully) itemized - this is what
+                // drives the Unexplained row and the Review difference button.
+                val hasUnexplained = abs(s.unexplained) >= 0.005
                 val diffText = if (diff > 0.005) formatRupees(diff) + " less than expected"
                 else if (diff < -0.005) formatRupees(-diff) + " more than expected"
                 else "Matches the expected salary"
 
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     ReconRow("Difference", diffText, accent = matches)
-                    if (!matches) {
+                    if (hasUnexplained) {
                         ReconRow("Unexplained", formatRupees(s.unexplained), accent = true, emphasize = true)
                     }
 
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .heightIn(min = 48.dp)
                             .clip(RoundedCornerShape(10.dp))
-                            .clickable { detailsExpanded = !detailsExpanded }
-                            .padding(vertical = 4.dp),
+                            .clickable(role = Role.Button) { detailsExpanded = !detailsExpanded }
+                            .semantics { stateDescription = if (detailsExpanded) "Expanded" else "Collapsed" },
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -577,8 +607,10 @@ private fun MonthCard(
                         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             ReconRow("Expected net (gross − listed deductions)", formatRupees(s.expectedNet))
                             ReconRow("Received in bank", formatRupees(s.received))
-                            if (!matches) {
+                            if (!matches || abs(s.categorised) >= 0.005) {
                                 ReconRow("Itemized on this month's payouts", formatRupees(s.categorised))
+                            }
+                            if (hasUnexplained) {
                                 Text(
                                     "Unexplained amounts are not counted as deductions until you categorise them.",
                                     style = MaterialTheme.typography.bodyMedium,
@@ -588,7 +620,7 @@ private fun MonthCard(
                         }
                     }
 
-                    if (!matches) {
+                    if (hasUnexplained) {
                         PillButton(
                             text = "Review difference",
                             filled = false,
@@ -627,12 +659,18 @@ private fun FinancialYearCard(y: YearSummary) {
                     color = MaterialTheme.colorScheme.secondary
                 )
             } else {
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.Bottom
+                ) {
                     Metric("Received", formatRupees(y.received), Modifier.weight(1f))
                     if (y.hasBreakup) Metric("Gross", formatRupees(y.gross), Modifier.weight(1f))
                 }
                 if (y.hasBreakup) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalAlignment = Alignment.Bottom
+                    ) {
                         Metric("Itemized deductions", "-" + formatRupees(y.itemized), Modifier.weight(1f))
                         Metric(
                             "Unexplained",
@@ -646,6 +684,7 @@ private fun FinancialYearCard(y: YearSummary) {
     }
 }
 
+/** 48dp touch target (Android minimum); disabled state is announced to TalkBack. */
 @Composable
 private fun ArrowButton(icon: ImageVector, description: String, enabled: Boolean, onClick: () -> Unit) {
     Icon(
@@ -653,25 +692,40 @@ private fun ArrowButton(icon: ImageVector, description: String, enabled: Boolean
         contentDescription = description,
         tint = MaterialTheme.colorScheme.onSurface.copy(alpha = if (enabled) 1f else 0.25f),
         modifier = Modifier
-            .size(40.dp)
+            .size(48.dp)
             .clip(CircleShape)
-            .then(if (enabled) Modifier.clickable(onClick = onClick) else Modifier)
-            .padding(8.dp)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .padding(12.dp)
     )
 }
 
+/**
+ * Label + amount. The amount stays on one line and shrinks (down to 11sp) instead of wrapping or
+ * clipping when a tile is narrow (small phones, large font sizes, lakh-sized amounts).
+ */
 @Composable
 private fun Metric(label: String, value: String, modifier: Modifier = Modifier) {
+    var valueSize by remember(value) { mutableStateOf(16.sp) }
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Text(
             label,
             style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.secondary
+            color = MaterialTheme.colorScheme.secondary,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis
         )
         Text(
             value,
             style = MaterialTheme.typography.titleMedium,
-            color = MaterialTheme.colorScheme.onSurface
+            fontSize = valueSize,
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+            softWrap = false,
+            onTextLayout = { result ->
+                if (result.didOverflowWidth && valueSize.value > 11f) {
+                    valueSize = (valueSize.value * 0.92f).sp
+                }
+            }
         )
     }
 }
@@ -733,7 +787,7 @@ private fun EntryCard(
                 modifier = Modifier
                     .weight(1f)
                     .animateContentSize(),
-                verticalArrangement = Arrangement.spacedBy(5.dp)
+                verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 Text(
                     formatRupees(entry.amount),
@@ -763,10 +817,11 @@ private fun EntryCard(
                         color = MaterialTheme.colorScheme.secondary
                     )
                 }
+                // SMS preview: two lines with an ellipsis; tapping the card shows the whole message.
                 Text(
                     text = entry.rawMessage,
                     style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.secondary.copy(alpha = 0.7f),
+                    color = MaterialTheme.colorScheme.secondary.copy(alpha = 0.85f),
                     maxLines = if (expanded) Int.MAX_VALUE else 2,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.padding(top = 2.dp)
@@ -776,13 +831,13 @@ private fun EntryCard(
             Box {
                 Icon(
                     imageVector = Icons.Rounded.MoreVert,
-                    contentDescription = "More options",
+                    contentDescription = "More options for " + formatRupees(entry.amount) + " payout",
                     tint = MaterialTheme.colorScheme.secondary,
                     modifier = Modifier
-                        .size(36.dp)
+                        .size(48.dp)
                         .clip(CircleShape)
-                        .clickable { menuOpen = true }
-                        .padding(6.dp)
+                        .clickable(role = Role.Button) { menuOpen = true }
+                        .padding(12.dp)
                 )
                 DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                     DropdownMenuItem(
