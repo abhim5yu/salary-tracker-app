@@ -15,6 +15,7 @@ import org.json.JSONObject
  * Older saves have no "deductions" key and load with an empty list (data preserved).
  * Entries pasted before 0.10.1 were stamped with the paste time; on load their timestamp is replaced
  * by the date written in the SMS itself (only the timestamp changes, nothing is deleted).
+ * Entries saved before 0.13.0 have no "id": one is assigned on load and persisted once (data preserved).
  */
 class SalaryRepository(context: Context) {
 
@@ -52,11 +53,32 @@ class SalaryRepository(context: Context) {
     fun remove(entry: SalaryEntry) {
         _entries.update { current ->
             val updated = current.filterNot {
-                it.timestamp == entry.timestamp && it.amount == entry.amount && it.rawMessage == entry.rawMessage
+                it.id == entry.id
             }
             persist(updated)
             updated
         }
+    }
+
+    /**
+     * Replace the entry identified by [id] with [updated] (same id). Used by the transaction detail
+     * screen and the reconciliation discrepancy resolver. Never touches any other entry or the
+     * salary breakup. Returns false if no entry with that id is saved.
+     */
+    fun update(id: String, updated: SalaryEntry): Boolean {
+        var found = false
+        _entries.update { current ->
+            if (current.none { it.id == id }) {
+                current
+            } else {
+                found = true
+                val next = current.map { if (it.id == id) updated.copy(id = id) else it }
+                    .sortedByDescending { it.timestamp }
+                persist(next)
+                next
+            }
+        }
+        return found
     }
 
     fun addEntries(newEntries: List<SalaryEntry>) {
@@ -79,6 +101,7 @@ class SalaryRepository(context: Context) {
         val array = JSONArray()
         list.forEach {
             val obj = JSONObject()
+            obj.put("id", it.id)
             obj.put("amount", it.amount)
             obj.put("timestamp", it.timestamp)
             obj.put("sender", it.sender)
@@ -105,12 +128,14 @@ class SalaryRepository(context: Context) {
                     val name = d.optString("name")
                     if (name.isEmpty()) null else BreakupItem(name, d.optDouble("amount", 0.0))
                 }
+                val id = obj.optString("id").ifEmpty { java.util.UUID.randomUUID().toString() }
                 SalaryEntry(
                     amount = obj.getDouble("amount"),
                     timestamp = obj.getLong("timestamp"),
                     sender = obj.getString("sender"),
                     rawMessage = obj.getString("rawMessage"),
-                    deductions = ded
+                    deductions = ded,
+                    id = id
                 )
             }
             // Pasted entries: use the date written in the SMS instead of the moment of pasting
@@ -121,7 +146,11 @@ class SalaryRepository(context: Context) {
                 } else e
             }
             val sorted = fixed.sortedByDescending { it.timestamp }
-            if (fixed != loaded) persist(sorted)
+            // Persist once if ids were just assigned or dates were just fixed, so the migration only runs once.
+            val needsPersist = fixed != loaded || loaded.any { l -> array.let { a ->
+                (0 until a.length()).any { i -> a.getJSONObject(i).optString("id").isEmpty() }
+            } }
+            if (needsPersist) persist(sorted)
             sorted
         } catch (e: Exception) {
             emptyList()
