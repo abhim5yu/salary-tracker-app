@@ -5,6 +5,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -38,6 +39,7 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.ChevronLeft
 import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.DropdownMenu
@@ -190,8 +192,8 @@ private fun HomeScreen(
     Box(modifier = Modifier.fillMaxSize()) {
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 110.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 132.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             // ---- Header: label + Settings ----
             item {
@@ -326,14 +328,14 @@ private fun HomeScreen(
             }
         }
 
-        // ---- Floating Add salary button ----
+        // ---- Floating Add salary button (kept clear of content by the 132.dp bottom inset above) ----
         PillButton(
             text = "Add salary",
             icon = Icons.Rounded.Add,
             onClick = { showSheet = true },
             modifier = Modifier
                 .align(Alignment.BottomEnd)
-                .padding(20.dp),
+                .padding(end = 20.dp, bottom = 24.dp),
             horizontalPadding = 22.dp,
             verticalPadding = 16.dp
         )
@@ -402,9 +404,10 @@ private fun HomeScreen(
 }
 
 /**
- * One month: gross, itemized deductions and received, then the reconciliation (expected net vs received).
- * An unexplained difference is shown as exactly that; it is not called a deduction, and can be
- * categorised by tapping "Review difference".
+ * One month: gross, itemized deductions and received, then a compact reconciliation summary
+ * (Difference, and Unexplained when it doesn't match) with the detailed rows (Expected net,
+ * Received in bank, Itemized on this month's payouts) tucked behind a collapsed "Details" row so
+ * the card stays scannable. Nothing is hidden for good - all figures are one tap away.
  */
 @Composable
 private fun MonthCard(
@@ -416,8 +419,9 @@ private fun MonthCard(
     onReviewDifference: () -> Unit
 ) {
     val label = s.month.format(DateTimeFormatter.ofPattern("MMM yyyy", Locale.getDefault()))
+    var detailsExpanded by remember(s.month) { mutableStateOf(false) }
     BentoCard(modifier = Modifier.fillMaxWidth()) {
-        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -454,11 +458,11 @@ private fun MonthCard(
                     color = MaterialTheme.colorScheme.secondary
                 )
             } else {
-                HatchedProgress(progress = s.progress)
+                HatchedProgress(progress = s.progress, height = 10.dp)
                 Text(
                     text = "Received " + formatRupees(s.received) + " of " + formatRupees(s.gross) +
                         " gross (" + (s.received / s.gross * 100).roundToInt() + "%)",
-                    style = MaterialTheme.typography.bodyLarge,
+                    style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurface
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -466,23 +470,62 @@ private fun MonthCard(
                     Metric("Itemized deductions", "-" + formatRupees(s.itemized), Modifier.weight(1f))
                     Metric("Received", formatRupees(s.received), Modifier.weight(1f))
                 }
+
                 val diff = s.difference
                 val matches = abs(diff) < 0.005
                 val diffText = if (diff > 0.005) formatRupees(diff) + " less than expected"
                 else if (diff < -0.005) formatRupees(-diff) + " more than expected"
                 else "Matches the expected salary"
+
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    ReconRow("Expected net (gross − listed deductions)", formatRupees(s.expectedNet))
-                    ReconRow("Received in bank", formatRupees(s.received))
                     ReconRow("Difference", diffText, accent = matches)
                     if (!matches) {
-                        ReconRow("Itemized on this month's payouts", formatRupees(s.categorised))
-                        ReconRow("Unexplained", formatRupees(s.unexplained))
+                        ReconRow("Unexplained", formatRupees(s.unexplained), accent = true, emphasize = true)
+                    }
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable { detailsExpanded = !detailsExpanded }
+                            .padding(vertical = 4.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
                         Text(
-                            "Unexplained amounts are not counted as deductions until you categorise them.",
+                            if (detailsExpanded) "Hide details" else "Show details",
                             style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.secondary.copy(alpha = 0.8f)
+                            color = MaterialTheme.colorScheme.secondary
                         )
+                        val rotation by animateFloatAsState(if (detailsExpanded) 180f else 0f, label = "chevron")
+                        Icon(
+                            imageVector = Icons.Rounded.KeyboardArrowDown,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.secondary,
+                            modifier = Modifier.size(18.dp).rotate(rotation)
+                        )
+                    }
+
+                    AnimatedVisibility(
+                        visible = detailsExpanded,
+                        enter = fadeIn(tween(200)) + expandVertically(tween(200)),
+                        exit = fadeOut(tween(150)) + shrinkVertically(tween(150))
+                    ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            ReconRow("Expected net (gross − listed deductions)", formatRupees(s.expectedNet))
+                            ReconRow("Received in bank", formatRupees(s.received))
+                            if (!matches) {
+                                ReconRow("Itemized on this month's payouts", formatRupees(s.categorised))
+                                Text(
+                                    "Unexplained amounts are not counted as deductions until you categorise them.",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.secondary.copy(alpha = 0.8f)
+                                )
+                            }
+                        }
+                    }
+
+                    if (!matches) {
                         PillButton(
                             text = "Review difference",
                             filled = false,
@@ -528,10 +571,11 @@ private fun Metric(label: String, value: String, modifier: Modifier = Modifier) 
 }
 
 @Composable
-private fun ReconRow(label: String, value: String, accent: Boolean = false) {
+private fun ReconRow(label: String, value: String, accent: Boolean = false, emphasize: Boolean = false) {
     Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
     ) {
         Text(
             label,
@@ -543,7 +587,8 @@ private fun ReconRow(label: String, value: String, accent: Boolean = false) {
         )
         Text(
             value,
-            style = MaterialTheme.typography.bodyMedium,
+            style = if (emphasize) MaterialTheme.typography.titleMedium else MaterialTheme.typography.bodyMedium,
+            fontWeight = if (emphasize) FontWeight.SemiBold else FontWeight.Normal,
             color = if (accent) NeonLime else MaterialTheme.colorScheme.onSurface
         )
     }
@@ -565,7 +610,7 @@ private fun EntryCard(
         Row(verticalAlignment = Alignment.Top) {
             Box(
                 modifier = Modifier
-                    .size(48.dp)
+                    .size(44.dp)
                     .clip(CircleShape)
                     .background(NeonLime.copy(alpha = 0.14f)),
                 contentAlignment = Alignment.Center
@@ -574,7 +619,7 @@ private fun EntryCard(
                     imageVector = Icons.Rounded.ArrowForward,
                     contentDescription = null,
                     tint = NeonLime,
-                    modifier = Modifier.size(24.dp)
+                    modifier = Modifier.size(22.dp)
                 )
             }
             Spacer(Modifier.width(14.dp))
@@ -582,23 +627,29 @@ private fun EntryCard(
                 modifier = Modifier
                     .weight(1f)
                     .animateContentSize(),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
+                verticalArrangement = Arrangement.spacedBy(5.dp)
             ) {
                 Text(
                     formatRupees(entry.amount),
                     style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.onSurface
                 )
-                Text(
-                    source,
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-                Text(
-                    formatDate(entry.timestamp),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.secondary
-                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        source,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
+                    )
+                    Text(
+                        " • " + formatDate(entry.timestamp),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.secondary,
+                        maxLines = 1
+                    )
+                }
                 if (entry.deductionTotal > 0.0) {
                     Text(
                         "Deductions -" + formatRupees(entry.deductionTotal),
@@ -611,20 +662,21 @@ private fun EntryCard(
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.secondary.copy(alpha = 0.7f),
                     maxLines = if (expanded) Int.MAX_VALUE else 2,
-                    overflow = TextOverflow.Ellipsis
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(top = 2.dp)
                 )
             }
-            Spacer(Modifier.width(8.dp))
+            Spacer(Modifier.width(4.dp))
             Box {
                 Icon(
                     imageVector = Icons.Rounded.MoreVert,
                     contentDescription = "More options",
                     tint = MaterialTheme.colorScheme.secondary,
                     modifier = Modifier
-                        .size(40.dp)
+                        .size(36.dp)
                         .clip(CircleShape)
                         .clickable { menuOpen = true }
-                        .padding(8.dp)
+                        .padding(6.dp)
                 )
                 DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                     DropdownMenuItem(
