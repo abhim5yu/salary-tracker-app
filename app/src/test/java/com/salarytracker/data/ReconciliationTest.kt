@@ -153,4 +153,55 @@ class ReconciliationTest {
         assertEquals(808.0, s.categorised, 0.001)
         assertEquals(0.0, s.unexplained, 0.001)
     }
+
+    @Test
+    fun financialYear_aprilToMarchBoundary() {
+        // FY 2026-27 = Apr 2026 .. Mar 2027. 31 Mar 2026 is still FY 2025-26; 1 Apr 2026 is FY 2026-27.
+        assertEquals(2025, Reconciliation.financialYearOf(YearMonth.of(2026, 3)))
+        assertEquals(2026, Reconciliation.financialYearOf(YearMonth.of(2026, 4)))
+        assertEquals(2026, Reconciliation.financialYearOf(YearMonth.of(2027, 3)))
+        assertEquals(2027, Reconciliation.financialYearOf(YearMonth.of(2027, 4)))
+    }
+
+    @Test
+    fun financialYearRange_fromFirstEntryToCurrentFy() {
+        val entries = listOf(entry(1.0, ts(2025, 5, 1)), entry(1.0, ts(2026, 12, 2)))
+        assertEquals(listOf(2025, 2026), Reconciliation.financialYearRange(entries, dec, zone))
+        assertEquals(listOf(2026), Reconciliation.financialYearRange(emptyList(), dec, zone))
+    }
+
+    @Test
+    fun summarizeFinancialYear_sumsOnlyMonthsWithAPayout() {
+        // One payout in Dec 2026 (FY 2026-27) matching the spec example, nothing else in that FY.
+        val e = entry(11314.0, ts(2026, 12, 2))
+        val y = Reconciliation.summarizeFinancialYear(listOf(e), breakup, 2026, zone)
+        assertEquals(YearMonth.of(2026, 4), y.startMonth)
+        assertEquals(YearMonth.of(2027, 3), y.endMonth)
+        assertEquals("2026-27", y.label)
+        assertEquals(1, y.count)
+        assertEquals(13000.0, y.gross, 0.001)
+        assertEquals(11314.0, y.received, 0.001)
+        assertEquals(12122.0, y.expectedNet, 0.001)
+        assertEquals(808.0, y.difference, 0.001)
+        assertEquals(808.0, y.unexplained, 0.001)
+        assertEquals(878.0, y.itemized, 0.001)
+    }
+
+    @Test
+    fun summarizeFinancialYear_addsEveryMonthWithAPayoutInTheYear() {
+        val entries = listOf(entry(11314.0, ts(2026, 12, 2)), entry(5884.0, ts(2027, 1, 5)))
+        val y = Reconciliation.summarizeFinancialYear(entries, breakup, 2026, zone)
+        assertEquals(2, y.count)
+        assertEquals(26000.0, y.gross, 0.001) // two months' worth of gross
+        assertEquals(17198.0, y.received, 0.001)
+    }
+
+    @Test
+    fun summarizeFinancialYear_emptyYearHasNoCount() {
+        val e = entry(11314.0, ts(2026, 12, 2))
+        val y = Reconciliation.summarizeFinancialYear(listOf(e), breakup, 2024, zone)
+        assertEquals(0, y.count)
+        assertEquals(0.0, y.received, 0.0)
+        assertEquals(0.0, y.gross, 0.0)
+    }
 }
