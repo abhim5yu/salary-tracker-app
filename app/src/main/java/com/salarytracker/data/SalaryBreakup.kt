@@ -53,6 +53,27 @@ class BreakupRepository(context: Context) {
         }
     }
 
+    /**
+     * Replace the name/amount of ONE existing earning or deduction in place (used by the Settings
+     * pencil-edit row). Returns false if the name is blank, the amount is not positive, or the index
+     * no longer exists.
+     */
+    fun update(deduction: Boolean, index: Int, name: String, amount: Double): Boolean {
+        val clean = name.trim().replace(Regex("\\s+"), " ")
+        if (clean.isEmpty() || amount.isNaN() || amount <= 0.0) return false
+        var ok = false
+        _breakup.update { cur ->
+            val list = if (deduction) cur.deductions else cur.earnings
+            if (index !in list.indices) return@update cur
+            ok = true
+            val updatedList = list.mapIndexed { i, item -> if (i == index) BreakupItem(clean, amount) else item }
+            val next = if (deduction) cur.copy(deductions = updatedList) else cur.copy(earnings = updatedList)
+            persist(next)
+            next
+        }
+        return ok
+    }
+
     private fun toJson(list: List<BreakupItem>): JSONArray {
         val array = JSONArray()
         list.forEach { array.put(JSONObject().put("name", it.name).put("amount", it.monthly)) }
