@@ -93,6 +93,7 @@ private sealed class Route {
     object Settings : Route()
     /** sender = a name the user typed in; the SMS body/address must contain it. */
     data class Import(val sender: String) : Route()
+    data class Detail(val entryId: String) : Route()
 }
 
 @Composable
@@ -113,12 +114,18 @@ fun DashboardScreen(viewModel: SalaryViewModel = viewModel()) {
             Route.Home -> HomeScreen(
                 viewModel = viewModel,
                 onOpenSettings = { route = Route.Settings },
-                onOpenImport = { route = Route.Import(it) }
+                onOpenImport = { route = Route.Import(it) },
+                onOpenDetail = { route = Route.Detail(it) }
             )
             Route.Settings -> SettingsScreen(onBack = { route = Route.Home }, viewModel = viewModel)
             is Route.Import -> ImportScreen(
                 viewModel = viewModel,
                 sender = current.sender,
+                onBack = { route = Route.Home }
+            )
+            is Route.Detail -> TransactionDetailScreen(
+                viewModel = viewModel,
+                entryId = current.entryId,
                 onBack = { route = Route.Home }
             )
         }
@@ -129,7 +136,8 @@ fun DashboardScreen(viewModel: SalaryViewModel = viewModel()) {
 private fun HomeScreen(
     viewModel: SalaryViewModel,
     onOpenSettings: () -> Unit,
-    onOpenImport: (String) -> Unit
+    onOpenImport: (String) -> Unit,
+    onOpenDetail: (String) -> Unit
 ) {
     val context = LocalContext.current
     val entries by viewModel.entries.collectAsState()
@@ -138,6 +146,7 @@ private fun HomeScreen(
     var tabIndex by remember { mutableIntStateOf(0) }
     var expandedKey by remember { mutableStateOf<String?>(null) }
     var showSheet by remember { mutableStateOf(false) }
+    var showDiscrepancySheet by remember { mutableStateOf(false) }
     var pickedMonth by remember { mutableStateOf<YearMonth?>(null) }
 
     // Quiet update check once per app launch; only a small dot on Settings shows the result.
@@ -147,7 +156,7 @@ private fun HomeScreen(
     val updateAvailable = updateState is UpdateState.Available ||
         updateState is UpdateState.Downloading || updateState is UpdateState.ReadyToInstall
 
-    BackHandler(enabled = showSheet) { showSheet = false }
+    BackHandler(enabled = showSheet || showDiscrepancySheet) { showSheet = false; showDiscrepancySheet = false }
 
     // Count-up for the big total. Starts from the current value (no re-count when coming back to Home),
     // counts whole rupees only (no flickering decimals) and settles on the exact amount.
@@ -174,6 +183,7 @@ private fun HomeScreen(
     val month = pickedMonth?.takeIf { it in months } ?: latestMonth ?: nowMonth
     val monthIndex = months.indexOf(month)
     val summary = remember(entries, breakup, month) { Reconciliation.summarize(entries, breakup, month, zone) }
+    val monthLabel = month.format(DateTimeFormatter.ofPattern("MMM yyyy", Locale.getDefault()))
 
     val visibleEntries = if (tabIndex == 0) entries.take(5) else entries
 
@@ -279,7 +289,8 @@ private fun HomeScreen(
                         canPrev = monthIndex > 0,
                         canNext = monthIndex in 0 until months.size - 1,
                         onPrev = { if (monthIndex > 0) pickedMonth = months[monthIndex - 1] },
-                        onNext = { if (monthIndex in 0 until months.size - 1) pickedMonth = months[monthIndex + 1] }
+                        onNext = { if (monthIndex in 0 until months.size - 1) pickedMonth = months[monthIndex + 1] },
+                        onReviewDifference = { showDiscrepancySheet = true }
                     )
                 }
             }
@@ -297,9 +308,8 @@ private fun HomeScreen(
             // ---- Entries ----
             items(
                 visibleEntries,
-                key = { "${it.timestamp}-${it.amount}-${it.rawMessage.hashCode()}" }
+                key = { it.id }
             ) { entry ->
-                val key = "${entry.timestamp}-${entry.amount}-${entry.rawMessage.hashCode()}"
                 AnimatedVisibility(
                     visible = true,
                     enter = fadeIn(tween(300)) + expandVertically(tween(300)),
@@ -307,9 +317,10 @@ private fun HomeScreen(
                 ) {
                     EntryCard(
                         entry = entry,
-                        expanded = expandedKey == key,
-                        onToggle = { expandedKey = if (expandedKey == key) null else key },
-                        onRemove = { viewModel.remove(entry) }
+                        expanded = expandedKey == entry.id,
+                        onToggle = { expandedKey = if (expandedKey == entry.id) null else entry.id },
+                        onRemove = { viewModel.remove(entry) },
+                        onOpenDetail = { onOpenDetail(entry.id) }
                     )
                 }
             }
@@ -355,12 +366,45 @@ private fun HomeScreen(
                 onDismiss = { showSheet = false }
             )
         }
+
+        // ---- Scrim + Discrepancy resolver sheet ----
+        AnimatedVisibility(
+            visible = showDiscrepancySheet,
+            enter = fadeIn(tween(200)),
+            exit = fadeOut(tween(200))
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = 0.55f))
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null
+                    ) { showDiscrepancySheet = false }
+            )
+        }
+        AnimatedVisibility(
+            visible = showDiscrepancySheet,
+            modifier = Modifier.align(Alignment.BottomCenter),
+            enter = slideInVertically(tween(280)) { it } + fadeIn(tween(200)),
+            exit = slideOutVertically(tween(220)) { it } + fadeOut(tween(200))
+        ) {
+            DiscrepancySheet(
+                summary = summary,
+                monthLabel = monthLabel,
+                onApply = { entryId, name, signedAmount ->
+                    viewModel.applyAdjustment(entryId, name, signedAmount)
+                },
+                onDismiss = { showDiscrepancySheet = false }
+            )
+        }
     }
 }
 
 /**
  * One month: gross, itemized deductions and received, then the reconciliation (expected net vs received).
- * An unexplained difference is shown as exactly that; it is not called a deduction.
+ * An unexplained difference is shown as exactly that; it is not called a deduction, and can be
+ * categorised by tapping "Review difference".
  */
 @Composable
 private fun MonthCard(
@@ -368,7 +412,8 @@ private fun MonthCard(
     canPrev: Boolean,
     canNext: Boolean,
     onPrev: () -> Unit,
-    onNext: () -> Unit
+    onNext: () -> Unit,
+    onReviewDifference: () -> Unit
 ) {
     val label = s.month.format(DateTimeFormatter.ofPattern("MMM yyyy", Locale.getDefault()))
     BentoCard(modifier = Modifier.fillMaxWidth()) {
@@ -427,7 +472,7 @@ private fun MonthCard(
                 else if (diff < -0.005) formatRupees(-diff) + " more than expected"
                 else "Matches the expected salary"
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    ReconRow("Expected net (gross \u2212 listed deductions)", formatRupees(s.expectedNet))
+                    ReconRow("Expected net (gross − listed deductions)", formatRupees(s.expectedNet))
                     ReconRow("Received in bank", formatRupees(s.received))
                     ReconRow("Difference", diffText, accent = matches)
                     if (!matches) {
@@ -437,6 +482,13 @@ private fun MonthCard(
                             "Unexplained amounts are not counted as deductions until you categorise them.",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.secondary.copy(alpha = 0.8f)
+                        )
+                        PillButton(
+                            text = "Review difference",
+                            filled = false,
+                            onClick = onReviewDifference,
+                            horizontalPadding = 18.dp,
+                            verticalPadding = 10.dp
                         )
                     }
                 }
@@ -497,13 +549,14 @@ private fun ReconRow(label: String, value: String, accent: Boolean = false) {
     }
 }
 
-/** Tap the card to expand / collapse the full message. Remove lives in the ⋮ menu. */
+/** Tap the card to expand / collapse the full message. Remove and View details live in the ⋮ menu. */
 @Composable
 private fun EntryCard(
     entry: SalaryEntry,
     expanded: Boolean,
     onToggle: () -> Unit,
-    onRemove: () -> Unit
+    onRemove: () -> Unit,
+    onOpenDetail: () -> Unit
 ) {
     var menuOpen by remember { mutableStateOf(false) }
     // Source = payer named in the SMS, else the saved sender/source (manual entries use what the user typed)
@@ -574,6 +627,13 @@ private fun EntryCard(
                         .padding(8.dp)
                 )
                 DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                    DropdownMenuItem(
+                        text = { Text("View details") },
+                        onClick = {
+                            menuOpen = false
+                            onOpenDetail()
+                        }
+                    )
                     DropdownMenuItem(
                         text = { Text("Remove") },
                         onClick = {
