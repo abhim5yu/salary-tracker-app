@@ -14,6 +14,7 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -25,6 +26,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -69,6 +71,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
@@ -88,7 +91,6 @@ import com.salarytracker.data.YearSummary
 import com.salarytracker.ui.SalaryViewModel
 import com.salarytracker.ui.components.ArrowButton
 import com.salarytracker.ui.components.BentoCard
-import com.salarytracker.ui.components.HatchedProgress
 import com.salarytracker.ui.components.PillButton
 import com.salarytracker.ui.components.PillTabs
 import com.salarytracker.ui.components.SheetField
@@ -256,18 +258,17 @@ private fun HomeScreen(
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
-        // The list and the Add salary button are stacked (not overlaid): the list gets whatever height
-        // is left above the button's bar, so the button can never sit on top of a card or its text,
-        // whatever the screen height or font size.
+        // Add salary now lives in the header (next to Settings), so the list uses the full height
+        // and the button can never sit on top of a card or its text.
         Column(modifier = Modifier.fillMaxSize()) {
             LazyColumn(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth(),
-                contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 16.dp),
+                contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 24.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                // ---- Header: label + Settings ----
+                // ---- Header: label + Add salary + Settings ----
                 item {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -289,31 +290,43 @@ private fun HomeScreen(
                                 color = MaterialTheme.colorScheme.onBackground
                             )
                         }
-                        Box(
-                            modifier = Modifier.semantics(mergeDescendants = true) {
-                                if (updateAvailable) stateDescription = "Update available"
-                            }
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
-                            // Plain 48dp settings icon (no pill) to match the "Total salary" mockup header.
-                            Icon(
-                                imageVector = Icons.Rounded.Settings,
-                                contentDescription = "Settings",
-                                tint = MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier
-                                    .size(48.dp)
-                                    .clip(CircleShape)
-                                    .clickable(role = Role.Button, onClick = onOpenSettings)
-                                    .padding(12.dp)
+                            PillButton(
+                                text = "Add salary",
+                                icon = Icons.Rounded.Add,
+                                onClick = { showSheet = true },
+                                horizontalPadding = 16.dp,
+                                verticalPadding = 10.dp
                             )
-                            if (updateAvailable) {
-                                Box(
+                            Box(
+                                modifier = Modifier.semantics(mergeDescendants = true) {
+                                    if (updateAvailable) stateDescription = "Update available"
+                                }
+                            ) {
+                                // Plain 48dp settings icon (no pill) to match the "Total salary" mockup header.
+                                Icon(
+                                    imageVector = Icons.Rounded.Settings,
+                                    contentDescription = "Settings",
+                                    tint = MaterialTheme.colorScheme.onSurface,
                                     modifier = Modifier
-                                        .align(Alignment.TopEnd)
-                                        .padding(top = 6.dp, end = 6.dp)
-                                        .size(10.dp)
+                                        .size(48.dp)
                                         .clip(CircleShape)
-                                        .background(NeonLime)
+                                        .clickable(role = Role.Button, onClick = onOpenSettings)
+                                        .padding(12.dp)
                                 )
+                                if (updateAvailable) {
+                                    Box(
+                                        modifier = Modifier
+                                            .align(Alignment.TopEnd)
+                                            .padding(top = 6.dp, end = 6.dp)
+                                            .size(10.dp)
+                                            .clip(CircleShape)
+                                            .background(NeonLime)
+                                    )
+                                }
                             }
                         }
                     }
@@ -496,23 +509,6 @@ private fun HomeScreen(
                     }
                 }
             }
-
-            // ---- Add salary button bar (same bottom-right position as before, below the list) ----
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(MaterialTheme.colorScheme.background)
-                    .padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 12.dp),
-                horizontalArrangement = Arrangement.End
-            ) {
-                PillButton(
-                    text = "Add salary",
-                    icon = Icons.Rounded.Add,
-                    onClick = { showSheet = true },
-                    horizontalPadding = 22.dp,
-                    verticalPadding = 16.dp
-                )
-            }
         }
 
         // ---- Scrim + Add Salary sheet ----
@@ -677,12 +673,11 @@ private fun LopBanner(days: Double, onClick: () -> Unit) {
 }
 
 /**
- * One month: gross, itemized deductions and received, then a compact reconciliation summary
- * (Difference, and Unexplained whenever an unexplained amount exists) with the detailed rows
- * (Expected net, Received in bank, Itemized on this month's payouts) tucked behind a collapsed
- * "Details" row so the card stays scannable. Nothing is hidden for good - all figures are one tap away.
- * Unexplained and Review difference sit OUTSIDE the collapsible part, so they are always visible.
- * "Mark attendance" opens the Attendance calendar for this same month.
+ * One month: a gap bar showing where the gross went (received / itemized deductions / unexplained),
+ * then gross, deductions and expected pay tiles. When an unexplained amount exists it gets its own
+ * lime-outlined panel (amount + Review difference) - the one loud element on the card. The detailed
+ * rows (Expected net, Received in bank, Itemized on this month's payouts) stay tucked behind a
+ * collapsed "Show details" row. "Mark attendance" opens the Attendance calendar for this month.
  */
 @Composable
 private fun MonthCard(
@@ -746,13 +741,13 @@ private fun MonthCard(
                     color = MaterialTheme.colorScheme.secondary
                 )
             } else {
-                HatchedProgress(progress = s.progress, height = 10.dp)
                 Text(
                     text = "Received " + formatRupees(s.received) + " of " + formatRupees(s.gross) +
                         " gross (" + (s.received / s.gross * 100).roundToInt() + "%)",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurface
                 )
+                SalaryGapBar(received = s.received, gross = s.gross, unexplained = s.unexplained)
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalAlignment = Alignment.Bottom
@@ -770,16 +765,63 @@ private fun MonthCard(
                 val diff = s.difference
                 val matches = abs(diff) < 0.005
                 // An unexplained amount exists whenever the gap is not (fully) itemized - this is what
-                // drives the Unexplained row and the Review difference button.
+                // drives the Unexplained panel and its Review difference button.
                 val hasUnexplained = abs(s.unexplained) >= 0.005
                 val diffText = if (diff > 0.005) formatRupees(diff) + " less than expected"
                 else if (diff < -0.005) formatRupees(-diff) + " more than expected"
                 else "Matches the expected salary"
 
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    ReconRow("Difference", diffText, accent = matches)
                     if (hasUnexplained) {
-                        ReconRow("Unexplained", formatRupees(s.unexplained), accent = true, emphasize = true)
+                        // The one loud element: lime outline, big amount, action inside.
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(20.dp))
+                                .border(1.5.dp, NeonLime, RoundedCornerShape(20.dp))
+                                .padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .padding(end = 12.dp)
+                                ) {
+                                    Text(
+                                        "Unexplained",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    Text(
+                                        diffText,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.secondary
+                                    )
+                                }
+                                Text(
+                                    formatRupees(s.unexplained),
+                                    style = MaterialTheme.typography.titleLarge,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 26.sp,
+                                    color = NeonLime,
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                            }
+                            PillButton(
+                                text = "Review difference",
+                                onClick = onReviewDifference,
+                                horizontalPadding = 18.dp,
+                                verticalPadding = 10.dp
+                            )
+                        }
+                    } else {
+                        ReconRow("Difference", diffText, accent = matches)
                     }
 
                     Row(
@@ -812,6 +854,9 @@ private fun MonthCard(
                         exit = fadeOut(tween(150)) + shrinkVertically(tween(150))
                     ) {
                         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            if (hasUnexplained) {
+                                ReconRow("Difference", diffText, accent = matches)
+                            }
                             ReconRow("Expected net (gross − listed deductions)", formatRupees(s.expectedNet))
                             ReconRow("Received in bank", formatRupees(s.received))
                             if (!matches || abs(s.categorised) >= 0.005) {
@@ -826,19 +871,90 @@ private fun MonthCard(
                             }
                         }
                     }
-
-                    if (hasUnexplained) {
-                        PillButton(
-                            text = "Review difference",
-                            filled = false,
-                            onClick = onReviewDifference,
-                            horizontalPadding = 18.dp,
-                            verticalPadding = 10.dp
-                        )
-                    }
                 }
             }
         }
+    }
+}
+
+/**
+ * Where this month's gross went: received (solid lime), itemized deductions (grey) and unexplained
+ * (lime outline). Segment sizes are proportional; the explained part is whatever of the gap is not
+ * unexplained, so the three always add up to the gross (or to the received amount if that is higher).
+ * Presentation only - the numbers come straight from [MonthSummary].
+ */
+@Composable
+private fun SalaryGapBar(received: Double, gross: Double, unexplained: Double) {
+    val rec = received.coerceAtLeast(0.0)
+    val unex = unexplained.coerceAtLeast(0.0)
+    val explained = (gross - rec - unex).coerceAtLeast(0.0)
+    if (rec + explained + unex <= 0.0) return
+    val summaryText = "Of " + formatRupees(gross) + " gross: " + formatRupees(rec) + " received, " +
+        formatRupees(explained) + " itemized deductions, " + formatRupees(unex) + " unexplained"
+    val grey = MaterialTheme.colorScheme.secondary.copy(alpha = 0.55f)
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(14.dp)
+                .semantics { contentDescription = summaryText },
+            horizontalArrangement = Arrangement.spacedBy(3.dp)
+        ) {
+            if (rec > 0.005) {
+                Box(
+                    modifier = Modifier
+                        .weight(rec.toFloat())
+                        .height(14.dp)
+                        .clip(RoundedCornerShape(7.dp))
+                        .background(NeonLime)
+                )
+            }
+            if (explained > 0.005) {
+                Box(
+                    modifier = Modifier
+                        .weight(explained.toFloat())
+                        .height(14.dp)
+                        .clip(RoundedCornerShape(7.dp))
+                        .background(grey)
+                )
+            }
+            if (unex > 0.005) {
+                Box(
+                    modifier = Modifier
+                        .weight(unex.toFloat())
+                        .height(14.dp)
+                        .clip(RoundedCornerShape(7.dp))
+                        .border(1.5.dp, NeonLime, RoundedCornerShape(7.dp))
+                )
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
+            LegendItem("Received", NeonLime, outlined = false)
+            if (explained > 0.005) LegendItem("Deductions", grey, outlined = false)
+            if (unex > 0.005) LegendItem("Unexplained", NeonLime, outlined = true)
+        }
+    }
+}
+
+@Composable
+private fun LegendItem(label: String, color: Color, outlined: Boolean) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Box(
+            modifier = Modifier
+                .size(10.dp)
+                .clip(CircleShape)
+                .then(
+                    if (outlined) Modifier.border(1.5.dp, color, CircleShape)
+                    else Modifier.background(color)
+                )
+        )
+        Text(
+            label,
+            style = MaterialTheme.typography.bodyMedium,
+            fontSize = 12.sp,
+            color = MaterialTheme.colorScheme.secondary,
+            maxLines = 1
+        )
     }
 }
 
