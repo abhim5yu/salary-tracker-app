@@ -40,6 +40,7 @@ import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ArrowForward
+import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.ChevronLeft
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
@@ -104,6 +105,7 @@ private sealed class Route {
     /** sender = a name the user typed in; the SMS body/address must contain it. */
     data class Import(val sender: String) : Route()
     data class Detail(val entryId: String) : Route()
+    data class Attendance(val month: YearMonth) : Route()
 }
 
 @Composable
@@ -125,7 +127,8 @@ fun DashboardScreen(viewModel: SalaryViewModel = viewModel()) {
                 viewModel = viewModel,
                 onOpenSettings = { route = Route.Settings },
                 onOpenImport = { route = Route.Import(it) },
-                onOpenDetail = { route = Route.Detail(it) }
+                onOpenDetail = { route = Route.Detail(it) },
+                onOpenAttendance = { route = Route.Attendance(it) }
             )
             Route.Settings -> SettingsScreen(onBack = { route = Route.Home }, viewModel = viewModel)
             is Route.Import -> ImportScreen(
@@ -138,6 +141,11 @@ fun DashboardScreen(viewModel: SalaryViewModel = viewModel()) {
                 entryId = current.entryId,
                 onBack = { route = Route.Home }
             )
+            is Route.Attendance -> AttendanceScreen(
+                viewModel = viewModel,
+                initialMonth = current.month,
+                onBack = { route = Route.Home }
+            )
         }
     }
 }
@@ -147,7 +155,8 @@ private fun HomeScreen(
     viewModel: SalaryViewModel,
     onOpenSettings: () -> Unit,
     onOpenImport: (String) -> Unit,
-    onOpenDetail: (String) -> Unit
+    onOpenDetail: (String) -> Unit,
+    onOpenAttendance: (YearMonth) -> Unit
 ) {
     val context = LocalContext.current
     val entries by viewModel.entries.collectAsState()
@@ -334,7 +343,8 @@ private fun HomeScreen(
                             canNext = monthIndex in 0 until months.size - 1,
                             onPrev = { if (monthIndex > 0) pickedMonth = months[monthIndex - 1] },
                             onNext = { if (monthIndex in 0 until months.size - 1) pickedMonth = months[monthIndex + 1] },
-                            onReviewDifference = { showDiscrepancySheet = true }
+                            onReviewDifference = { showDiscrepancySheet = true },
+                            onMarkAttendance = { onOpenAttendance(summary.month) }
                         )
                     }
                 }
@@ -492,6 +502,7 @@ private fun HomeScreen(
  * (Expected net, Received in bank, Itemized on this month's payouts) tucked behind a collapsed
  * "Details" row so the card stays scannable. Nothing is hidden for good - all figures are one tap away.
  * Unexplained and Review difference sit OUTSIDE the collapsible part, so they are always visible.
+ * "Mark attendance" opens the Attendance calendar for this same month.
  */
 @Composable
 private fun MonthCard(
@@ -500,7 +511,8 @@ private fun MonthCard(
     canNext: Boolean,
     onPrev: () -> Unit,
     onNext: () -> Unit,
-    onReviewDifference: () -> Unit
+    onReviewDifference: () -> Unit,
+    onMarkAttendance: () -> Unit
 ) {
     val label = s.month.format(DateTimeFormatter.ofPattern("MMM yyyy", Locale.getDefault()))
     var detailsExpanded by remember(s.month) { mutableStateOf(false) }
@@ -529,6 +541,15 @@ private fun MonthCard(
                     maxLines = 1
                 )
             }
+
+            PillButton(
+                text = "Mark attendance",
+                icon = Icons.Rounded.CalendarMonth,
+                filled = false,
+                onClick = onMarkAttendance,
+                horizontalPadding = 16.dp,
+                verticalPadding = 8.dp
+            )
 
             if (s.count == 0) {
                 Text(
