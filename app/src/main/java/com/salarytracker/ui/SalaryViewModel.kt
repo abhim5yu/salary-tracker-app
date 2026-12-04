@@ -60,6 +60,10 @@ class SalaryViewModel(application: Application) : AndroidViewModel(application) 
     fun removeBreakupItem(deduction: Boolean, index: Int) =
         breakupRepository.remove(deduction, index)
 
+    /** Settings breakup row's pencil edit: replace ONE earning/deduction's name+amount in place. */
+    fun updateBreakupItem(deduction: Boolean, index: Int, name: String, amount: Double): Boolean =
+        breakupRepository.update(deduction, index, name, amount)
+
     /** Sender names the user typed in by hand (only these can be removed). */
     val manualSenders: StateFlow<List<String>> = senderRepository.senders
 
