@@ -26,8 +26,8 @@ class ExpectedPayTest {
             LocalDate.of(2026, 12, 4) to DayStatus.UNPAID_LEAVE,
             LocalDate.of(2026, 12, 5) to DayStatus.UNPAID_LEAVE
         )
-        // daily rate 13000/31 = 419.35 (rounded), x3 = 1258.05 -> 12122 - 1258.05
-        assertEquals(10863.95, Attendance.expectedPay(records, dec, breakup), 0.001)
+        // Exact daily rate: (13000 / 31) x 3 = 1258.06 after rounding; 12122 - 1258.06
+        assertEquals(10863.94, Attendance.expectedPay(records, dec, breakup), 0.001)
     }
 
     @Test
