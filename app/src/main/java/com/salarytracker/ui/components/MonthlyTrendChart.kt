@@ -6,67 +6,69 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.salarytracker.ui.theme.NeonLime
 
 /**
- * Simple Canvas bar chart (no library). [values] has one entry per bar; null = no data, drawn as a
- * short dim stub. [labels] are the short captions under each bar (same size as [values]).
+ * A simple 12-bar monthly trend chart (no chart library - plain Compose Canvas, matching the
+ * app's no-dependencies-where-avoidable rule). [values] is (short month label, amount); a month
+ * with no data (0.0) draws as a faint flat bar so the owner can see which months aren't covered yet,
+ * instead of a misleadingly tall bar.
  */
 @Composable
 fun MonthlyTrendChart(
-    values: List<Double?>,
-    labels: List<String>,
+    values: List<Pair<String, Double>>,
     modifier: Modifier = Modifier,
-    chartHeight: androidx.compose.ui.unit.Dp = 90.dp,
-    description: String = "Monthly trend bar chart"
+    barHeight: Dp = 120.dp
 ) {
-    val max = values.filterNotNull().maxOrNull()?.takeIf { it > 0.0 } ?: 1.0
-    val dim = MaterialTheme.colorScheme.secondary.copy(alpha = 0.35f)
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .semantics { contentDescription = description },
-        verticalArrangement = Arrangement.spacedBy(6.dp)
-    ) {
-        Canvas(modifier = Modifier.fillMaxWidth().height(chartHeight)) {
-            val n = values.size.coerceAtLeast(1)
-            val slot = size.width / n
-            val barW = slot * 0.34f
-            values.forEachIndexed { i, v ->
-                val h = if (v == null) 8.dp.toPx()
-                else (size.height * (v / max).toFloat()).coerceAtLeast(8.dp.toPx())
+    val maxVal = (values.maxOfOrNull { it.second } ?: 0.0).coerceAtLeast(1.0)
+    val barColor = NeonLime
+    val emptyColor = MaterialTheme.colorScheme.secondary.copy(alpha = 0.18f)
+    val labelColor = MaterialTheme.colorScheme.secondary
+
+    Column(modifier = modifier.fillMaxWidth()) {
+        Canvas(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(barHeight)
+        ) {
+            val n = values.size
+            if (n == 0) return@Canvas
+            val gap = 6.dp.toPx()
+            val barWidth = ((size.width - gap * (n - 1)) / n).coerceAtLeast(1f)
+            val minBarPx = 3.dp.toPx()
+            values.forEachIndexed { i, (_, value) ->
+                val fraction = (value / maxVal).toFloat().coerceIn(0f, 1f)
+                val h = (fraction * size.height).coerceAtLeast(minBarPx)
+                val x = i * (barWidth + gap)
                 drawRoundRect(
-                    color = if (v == null) dim else NeonLime,
-                    topLeft = Offset(i * slot + (slot - barW) / 2f, size.height - h),
-                    size = Size(barW, h),
-                    cornerRadius = CornerRadius(barW / 2f, barW / 2f)
+                    color = if (value > 0.0) barColor else emptyColor,
+                    topLeft = Offset(x, size.height - h),
+                    size = Size(barWidth, h),
+                    cornerRadius = CornerRadius(4.dp.toPx(), 4.dp.toPx())
                 )
             }
         }
-        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            labels.forEach { l ->
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            values.forEach { (label, _) ->
                 Text(
-                    text = l,
-                    fontSize = 9.sp,
-                    maxLines = 1,
-                    softWrap = false,
+                    text = label,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = labelColor,
                     textAlign = TextAlign.Center,
-                    color = MaterialTheme.colorScheme.secondary,
-                    modifier = Modifier.weight(1f).padding(horizontal = 0.dp)
+                    maxLines = 1,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f)
                 )
             }
         }

@@ -63,7 +63,7 @@ object Attendance {
             paidLeaveDays = paid,
             halfDays = half,
             unpaidLeaveDays = unpaid,
-            holidayDays = holidayCount(holiday),
+            holidayDays = holiday,
             markedDays = inMonth.size,
             totalDaysInMonth = totalDays,
             lopUnits = lopUnits,
@@ -72,19 +72,16 @@ object Attendance {
         )
     }
 
-    private fun holidayCount(n: Int): Int = n
-
     /**
-     * Expected pay for [month]: the typed breakup's Net Pay (gross - listed deductions) minus the
-     * attendance-based LOP for that month. Never below 0. 0 when no breakup has been typed yet.
+     * The typed breakup's standard Net Pay for [month], reduced by that month's attendance-based
+     * Loss of Pay (see [summarizeMonth] - gross / calendar days in the month, NOT working days).
+     * Used by Home's "Expected Pay" tile and the "Next Month Estimate" card: a quick, attendance-aware
+     * projection, separate from [Reconciliation]'s "Expected net" (which never looks at attendance) and
+     * from the actual bank credit. 0 when there's no typed breakup (gross <= 0) - nothing to project.
      */
-    fun expectedPay(
-        records: Map<LocalDate, DayStatus>,
-        month: YearMonth,
-        breakup: Breakup
-    ): Double {
+    fun expectedPay(breakup: Breakup, records: Map<LocalDate, DayStatus>, month: YearMonth): Double {
         if (breakup.gross <= 0.0) return 0.0
         val lop = summarizeMonth(records, month, breakup.gross).lopAmount
-        return round2((breakup.netPay - lop).coerceAtLeast(0.0))
+        return round2(breakup.netPay - lop)
     }
 }
