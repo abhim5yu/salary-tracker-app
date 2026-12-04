@@ -94,7 +94,7 @@ class AttendanceTest {
         )
         // daily rate = 13000 / 31 = 419.3548... -> LOP for 3 days = 1258.06 (rounded to paise)
         val expected = Attendance.round2(12122.0 - Attendance.round2(13000.0 / 31 * 3))
-        assertEquals(expected, Attendance.expectedPay(breakup, records, dec), 0.01)
+        assertEquals(expected, Attendance.expectedPay(records, dec, breakup), 0.01)
     }
 
     @Test
@@ -103,12 +103,12 @@ class AttendanceTest {
             earnings = listOf(BreakupItem("Basic", 13000.0)),
             deductions = listOf(BreakupItem("PF", 780.0), BreakupItem("ESI", 98.0))
         )
-        assertEquals(12122.0, Attendance.expectedPay(breakup, emptyMap(), dec), 0.01)
+        assertEquals(12122.0, Attendance.expectedPay(emptyMap(), dec, breakup), 0.01)
     }
 
     @Test
     fun expectedPayIsZeroWithoutATypedBreakup() {
         val records = mapOf(LocalDate.of(2026, 12, 1) to DayStatus.UNPAID_LEAVE)
-        assertEquals(0.0, Attendance.expectedPay(Breakup(), records, dec), 0.0)
+        assertEquals(0.0, Attendance.expectedPay(records, dec, Breakup()), 0.0)
     }
 }
