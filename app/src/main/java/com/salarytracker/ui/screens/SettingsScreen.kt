@@ -32,8 +32,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -168,7 +167,7 @@ private fun UpdateCard() {
                 }
                 is UpdateState.Checking -> {
                     Text(
-                        "Checking GitHub\u2026",
+                        "Checking GitHub…",
                         style = MaterialTheme.typography.bodyLarge,
                         color = MaterialTheme.colorScheme.onSurface
                     )
@@ -212,7 +211,7 @@ private fun UpdateCard() {
                 }
                 is UpdateState.Downloading -> {
                     Text(
-                        "Downloading\u2026 " + s.percent + "%",
+                        "Downloading… " + s.percent + "%",
                         style = MaterialTheme.typography.bodyLarge,
                         color = MaterialTheme.colorScheme.onSurface
                     )
@@ -275,7 +274,7 @@ private fun AboutCard() {
     val appName = remember { context.applicationInfo.loadLabel(context.packageManager).toString() }
     val latestText = latest.let { r ->
         if (r == null) "Not checked yet"
-        else r.title + (if (r.versionName != null) " \u2022 v" + r.versionName else "") +
+        else r.title + (if (r.versionName != null) " • v" + r.versionName else "") +
             (if (r.versionCode != null) " (" + r.versionCode + ")" else "")
     }
 
@@ -336,28 +335,57 @@ private fun AboutCard() {
 
 // ---------------------------------------------------------------- salary breakup
 
+/**
+ * Monthly breakup: each earning/deduction is a fixed row (no X to remove, no Add button) - the
+ * only way to change one is the pencil icon, which opens an inline name+amount edit form for that
+ * ONE row via [EditItemForm]. Edit state is tracked per section (earnings vs deductions) by index,
+ * since the two lists have independent indices.
+ */
 @Composable
 private fun MonthlyBreakup(breakup: Breakup, viewModel: SalaryViewModel) {
+    var editingEarning by remember { mutableStateOf<Int?>(null) }
+    var editingDeduction by remember { mutableStateOf<Int?>(null) }
+
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         SectionHeader("Earnings")
         if (breakup.earnings.isEmpty()) EmptyHint("No earnings added")
         breakup.earnings.forEachIndexed { i, item ->
-            EditableRow(item.name, formatRupees(item.monthly)) {
-                viewModel.removeBreakupItem(false, i)
+            if (editingEarning == i) {
+                EditItemForm(
+                    initialName = item.name,
+                    initialAmount = item.monthly,
+                    onSave = { n, a ->
+                        val ok = viewModel.updateBreakupItem(false, i, n, a)
+                        if (ok) editingEarning = null
+                        ok
+                    },
+                    onCancel = { editingEarning = null }
+                )
+            } else {
+                EditableRow(item.name, formatRupees(item.monthly)) { editingEarning = i }
             }
         }
-        AddItemForm(label = "Add earning") { n, a -> viewModel.addBreakupItem(false, n, a) }
         BreakupDivider()
         BreakupRow("Sub Total", formatRupees(breakup.gross), bold = true)
         Spacer(Modifier.height(6.dp))
         SectionHeader("Deductions")
         if (breakup.deductions.isEmpty()) EmptyHint("No deductions added")
         breakup.deductions.forEachIndexed { i, item ->
-            EditableRow(item.name, "-" + formatRupees(item.monthly)) {
-                viewModel.removeBreakupItem(true, i)
+            if (editingDeduction == i) {
+                EditItemForm(
+                    initialName = item.name,
+                    initialAmount = item.monthly,
+                    onSave = { n, a ->
+                        val ok = viewModel.updateBreakupItem(true, i, n, a)
+                        if (ok) editingDeduction = null
+                        ok
+                    },
+                    onCancel = { editingDeduction = null }
+                )
+            } else {
+                EditableRow(item.name, "-" + formatRupees(item.monthly)) { editingDeduction = i }
             }
         }
-        AddItemForm(label = "Add deduction") { n, a -> viewModel.addBreakupItem(true, n, a) }
         BreakupRow("Total Deductions", "-" + formatRupees(breakup.totalDeductions), bold = true)
         BreakupDivider()
         BreakupRow("Net Pay", formatRupees(breakup.netPay), bold = true, accent = true)
@@ -384,69 +412,60 @@ private fun EmptyHint(text: String) {
     )
 }
 
+/** Inline name+amount edit form for ONE existing earning/deduction row, opened by its pencil icon. */
 @Composable
-private fun AddItemForm(label: String, onSave: (String, Double) -> Boolean) {
-    var open by remember { mutableStateOf(false) }
-    var name by remember { mutableStateOf("") }
-    var amount by remember { mutableStateOf("") }
+private fun EditItemForm(
+    initialName: String,
+    initialAmount: Double,
+    onSave: (String, Double) -> Boolean,
+    onCancel: () -> Unit
+) {
+    var name by remember { mutableStateOf(initialName) }
+    var amount by remember { mutableStateOf(formatPlainAmount(initialAmount)) }
     var error by remember { mutableStateOf<String?>(null) }
 
-    fun close() {
-        open = false
-        name = ""
-        amount = ""
-        error = null
-    }
-
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        if (!open) {
-            PillButton(
-                text = label,
-                icon = Icons.Rounded.Add,
-                filled = false,
-                onClick = { open = true },
-                horizontalPadding = 18.dp,
-                verticalPadding = 10.dp
-            )
-        }
-        AnimatedVisibility(
-            visible = open,
-            enter = fadeIn(tween(250)) + expandVertically(tween(250)),
-            exit = fadeOut(tween(200)) + shrinkVertically(tween(200))
-        ) {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                InputBox(name, { name = it; error = null }, "Name, e.g. Basic", KeyboardType.Text)
-                InputBox(amount, { amount = it; error = null }, "Monthly amount", KeyboardType.Decimal)
-                if (error != null) {
-                    Text(
-                        error.orEmpty(),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.secondary
-                    )
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    PillButton(
-                        text = "Save",
-                        onClick = {
-                            val value = amount.replace(",", "").trim().toDoubleOrNull()
-                            if (value != null && onSave(name, value)) close()
-                            else error = "Enter a name and an amount above 0"
-                        },
-                        horizontalPadding = 20.dp,
-                        verticalPadding = 10.dp
-                    )
-                    PillButton(
-                        text = "Cancel",
-                        filled = false,
-                        onClick = { close() },
-                        horizontalPadding = 20.dp,
-                        verticalPadding = 10.dp
-                    )
-                }
+    AnimatedVisibility(
+        visible = true,
+        enter = fadeIn(tween(200)) + expandVertically(tween(200)),
+        exit = fadeOut(tween(150)) + shrinkVertically(tween(150))
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            InputBox(name, { name = it; error = null }, "Name", KeyboardType.Text)
+            InputBox(amount, { amount = it; error = null }, "Monthly amount", KeyboardType.Decimal)
+            if (error != null) {
+                Text(
+                    error.orEmpty(),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.secondary
+                )
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                PillButton(
+                    text = "Save",
+                    onClick = {
+                        val value = amount.replace(",", "").trim().toDoubleOrNull()
+                        if (value == null || !onSave(name, value)) {
+                            error = "Enter a name and an amount above 0"
+                        }
+                    },
+                    horizontalPadding = 20.dp,
+                    verticalPadding = 10.dp
+                )
+                PillButton(
+                    text = "Cancel",
+                    filled = false,
+                    onClick = onCancel,
+                    horizontalPadding = 20.dp,
+                    verticalPadding = 10.dp
+                )
             }
         }
     }
 }
+
+/** 6500.0 -> "6500", 6500.5 -> "6500.5" (no trailing .0 cluttering the edit field). */
+private fun formatPlainAmount(value: Double): String =
+    if (value == value.toLong().toDouble()) value.toLong().toString() else value.toString()
 
 @Composable
 private fun InputBox(
@@ -484,7 +503,7 @@ private fun InputBox(
 }
 
 @Composable
-private fun EditableRow(label: String, amount: String, onRemove: () -> Unit) {
+private fun EditableRow(label: String, amount: String, onEdit: () -> Unit) {
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically
@@ -501,14 +520,14 @@ private fun EditableRow(label: String, amount: String, onRemove: () -> Unit) {
             color = MaterialTheme.colorScheme.onSurface
         )
         Icon(
-            imageVector = Icons.Rounded.Close,
-            contentDescription = "Remove $label",
+            imageVector = Icons.Rounded.Edit,
+            contentDescription = "Edit $label",
             tint = MaterialTheme.colorScheme.secondary,
             modifier = Modifier
                 .padding(start = 6.dp)
                 .size(36.dp)
                 .clip(CircleShape)
-                .clickable(onClick = onRemove)
+                .clickable(onClick = onEdit)
                 .padding(8.dp)
         )
     }
