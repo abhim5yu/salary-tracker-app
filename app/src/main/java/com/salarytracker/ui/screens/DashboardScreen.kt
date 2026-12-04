@@ -323,7 +323,7 @@ private fun HomeScreen(
                 if (breakup.gross > 0.0) {
                     item {
                         val nextMonth = (latestMonth ?: nowMonth).plusMonths(1)
-                        val estimate = Attendance.expectedPay(breakup, attendance, nextMonth)
+                        val estimate = Attendance.expectedPay(attendance, nextMonth, breakup)
                         NextMonthEstimateCard(
                             monthLabel = nextMonth.format(DateTimeFormatter.ofPattern("MMMM yyyy", Locale.getDefault())),
                             amount = estimate,
