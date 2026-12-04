@@ -63,12 +63,28 @@ object Attendance {
             paidLeaveDays = paid,
             halfDays = half,
             unpaidLeaveDays = unpaid,
-            holidayDays = holiday,
+            holidayDays = holidayCount(holiday),
             markedDays = inMonth.size,
             totalDaysInMonth = totalDays,
             lopUnits = lopUnits,
             dailyRate = dailyRate,
             lopAmount = lopAmount
         )
+    }
+
+    private fun holidayCount(n: Int): Int = n
+
+    /**
+     * Expected pay for [month]: the typed breakup's Net Pay (gross - listed deductions) minus the
+     * attendance-based LOP for that month. Never below 0. 0 when no breakup has been typed yet.
+     */
+    fun expectedPay(
+        records: Map<LocalDate, DayStatus>,
+        month: YearMonth,
+        breakup: Breakup
+    ): Double {
+        if (breakup.gross <= 0.0) return 0.0
+        val lop = summarizeMonth(records, month, breakup.gross).lopAmount
+        return round2((breakup.netPay - lop).coerceAtLeast(0.0))
     }
 }
