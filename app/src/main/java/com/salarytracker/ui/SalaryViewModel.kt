@@ -64,9 +64,16 @@ class SalaryViewModel(application: Application) : AndroidViewModel(application) 
     fun removeBreakupItem(deduction: Boolean, index: Int) =
         breakupRepository.remove(deduction, index)
 
-    /** Settings breakup row's pencil edit: replace ONE earning/deduction's name+amount in place. */
+    /** Replace ONE earning/deduction's name+amount in place (no longer used by Settings since 0.17.1). */
     fun updateBreakupItem(deduction: Boolean, index: Int, name: String, amount: Double): Boolean =
         breakupRepository.update(deduction, index, name, amount)
+
+    /**
+     * Settings -> Salary breakup edit mode -> Save: replace every earning and deduction amount at once
+     * (same order as the saved lists). False = nothing saved (invalid amount or the lists changed).
+     */
+    fun updateBreakupAmounts(earnings: List<Double>, deductions: List<Double>): Boolean =
+        breakupRepository.updateAmounts(earnings, deductions)
 
     /** Attendance calendar: per-day marks the user taps in (Present is the implicit default). */
     val attendance: StateFlow<Map<LocalDate, DayStatus>> = attendanceRepository.records

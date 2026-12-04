@@ -54,9 +54,9 @@ class BreakupRepository(context: Context) {
     }
 
     /**
-     * Replace the name/amount of ONE existing earning or deduction in place (used by the Settings
-     * pencil-edit row). Returns false if the name is blank, the amount is not positive, or the index
-     * no longer exists.
+     * Replace the name/amount of ONE existing earning or deduction in place. Returns false if the
+     * name is blank, the amount is not positive, or the index no longer exists. (No longer used by
+     * the Settings screen since 0.17.1, which edits all amounts at once via [updateAmounts].)
      */
     fun update(deduction: Boolean, index: Int, name: String, amount: Double): Boolean {
         val clean = name.trim().replace(Regex("\\s+"), " ")
@@ -68,6 +68,31 @@ class BreakupRepository(context: Context) {
             ok = true
             val updatedList = list.mapIndexed { i, item -> if (i == index) BreakupItem(clean, amount) else item }
             val next = if (deduction) cur.copy(deductions = updatedList) else cur.copy(earnings = updatedList)
+            persist(next)
+            next
+        }
+        return ok
+    }
+
+    /**
+     * Replace the amount of EVERY existing earning and deduction in one write (Settings -> Salary
+     * breakup, edit mode -> Save). Names are kept. All-or-nothing: returns false and changes nothing
+     * if the lists no longer match the saved sizes or any amount is NaN, infinite or negative.
+     * Zero is allowed (e.g. a deduction that does not apply this month).
+     */
+    fun updateAmounts(earnings: List<Double>, deductions: List<Double>): Boolean {
+        fun valid(list: List<Double>) = list.all { !it.isNaN() && !it.isInfinite() && it >= 0.0 }
+        if (!valid(earnings) || !valid(deductions)) return false
+        var ok = false
+        _breakup.update { cur ->
+            if (earnings.size != cur.earnings.size || deductions.size != cur.deductions.size) {
+                return@update cur
+            }
+            ok = true
+            val next = Breakup(
+                earnings = cur.earnings.mapIndexed { i, item -> item.copy(monthly = earnings[i]) },
+                deductions = cur.deductions.mapIndexed { i, item -> item.copy(monthly = deductions[i]) }
+            )
             persist(next)
             next
         }
