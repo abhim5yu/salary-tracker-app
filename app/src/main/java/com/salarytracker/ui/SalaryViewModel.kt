@@ -3,9 +3,11 @@ package com.salarytracker.ui
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.salarytracker.data.AttendanceRepository
 import com.salarytracker.data.Breakup
 import com.salarytracker.data.BreakupItem
 import com.salarytracker.data.BreakupRepository
+import com.salarytracker.data.DayStatus
 import com.salarytracker.data.ParseResult
 import com.salarytracker.data.Reconciliation
 import com.salarytracker.data.SalaryEntry
@@ -21,6 +23,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import java.time.LocalDate
 import java.util.Calendar
 
 sealed class PasteOutcome {
@@ -35,6 +38,7 @@ class SalaryViewModel(application: Application) : AndroidViewModel(application) 
     private val repository = SalaryRepository.getInstance(application)
     private val senderRepository = SenderRepository.getInstance(application)
     private val breakupRepository = BreakupRepository.getInstance(application)
+    private val attendanceRepository = AttendanceRepository.getInstance(application)
 
     /** The repository's own StateFlow: always holds the saved list, so the first frame is never empty. */
     val entries: StateFlow<List<SalaryEntry>> = repository.entries
@@ -63,6 +67,12 @@ class SalaryViewModel(application: Application) : AndroidViewModel(application) 
     /** Settings breakup row's pencil edit: replace ONE earning/deduction's name+amount in place. */
     fun updateBreakupItem(deduction: Boolean, index: Int, name: String, amount: Double): Boolean =
         breakupRepository.update(deduction, index, name, amount)
+
+    /** Attendance calendar: per-day marks the user taps in (Present is the implicit default). */
+    val attendance: StateFlow<Map<LocalDate, DayStatus>> = attendanceRepository.records
+
+    /** status = null clears the mark for that day back to Present. */
+    fun setAttendance(date: LocalDate, status: DayStatus?) = attendanceRepository.setStatus(date, status)
 
     /** Sender names the user typed in by hand (only these can be removed). */
     val manualSenders: StateFlow<List<String>> = senderRepository.senders
@@ -191,11 +201,11 @@ class SalaryViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     /**
-     * Reconciliation discrepancy resolver: adds ONE itemized adjustment (Loss of Pay, Overtime/Bonus,
-     * Advance Recovery, Professional Tax or a Custom Adjustment) to a single month's payout, so the
-     * unexplained difference shrinks by exactly that amount. A negative amount means the payout was
-     * higher than expected (e.g. Overtime/Bonus). Never classifies anything on its own; the user always
-     * picks the entry, category and amount, and sees before/after before applying.
+     * Reconciliation discrepancy resolver (and the Attendance screen's "Apply as Loss of Pay"): adds
+     * ONE itemized adjustment to a single month's payout, so the unexplained difference shrinks by
+     * exactly that amount. A negative amount means the payout was higher than expected (e.g.
+     * Overtime/Bonus). Never classifies anything on its own; the user always picks the entry,
+     * category/amount, and sees before/after before applying.
      */
     fun applyAdjustment(entryId: String, name: String, amount: Double): Boolean {
         val current = entries.value.find { it.id == entryId } ?: return false
