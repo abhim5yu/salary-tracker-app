@@ -4,13 +4,8 @@ import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -23,8 +18,10 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -40,6 +37,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -48,6 +46,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
@@ -72,6 +71,43 @@ fun SettingsScreen(onBack: () -> Unit, viewModel: SalaryViewModel = viewModel())
     val breakup by viewModel.breakup.collectAsState()
     var tab by remember { mutableIntStateOf(0) }
 
+    // Salary breakup edit mode (one Edit button in the card header edits every amount at once).
+    // Drafts are strings in the same order as breakup.earnings / breakup.deductions.
+    var editing by remember { mutableStateOf(false) }
+    var editError by remember { mutableStateOf<String?>(null) }
+    val earningDrafts = remember { mutableStateListOf<String>() }
+    val deductionDrafts = remember { mutableStateListOf<String>() }
+
+    val startEdit: () -> Unit = {
+        earningDrafts.clear()
+        earningDrafts.addAll(breakup.earnings.map { formatPlainAmount(it.monthly) })
+        deductionDrafts.clear()
+        deductionDrafts.addAll(breakup.deductions.map { formatPlainAmount(it.monthly) })
+        editError = null
+        editing = true
+    }
+    val cancelEdit: () -> Unit = {
+        editing = false
+        editError = null
+    }
+    val saveEdit: () -> Unit = {
+        val earnings = earningDrafts.map { parseAmount(it) }
+        val deductions = deductionDrafts.map { parseAmount(it) }
+        if (earnings.any { it == null } || deductions.any { it == null }) {
+            editError = "Enter a valid amount (0 or more) in every field"
+        } else if (viewModel.updateBreakupAmounts(earnings.filterNotNull(), deductions.filterNotNull())) {
+            editing = false
+            editError = null
+        } else {
+            editError = "Could not save. Please try again"
+        }
+    }
+    val onEditAmount: (Boolean, Int, String) -> Unit = { deduction, index, value ->
+        val list = if (deduction) deductionDrafts else earningDrafts
+        if (index in list.indices) list[index] = value
+        editError = null
+    }
+
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(horizontal = 20.dp, vertical = 16.dp),
@@ -82,11 +118,31 @@ fun SettingsScreen(onBack: () -> Unit, viewModel: SalaryViewModel = viewModel())
         item {
             BentoCard(modifier = Modifier.fillMaxWidth()) {
                 Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                    Text(
-                        "Salary breakup",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            "Salary breakup",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        if (tab == 0 && !editing) {
+                            Icon(
+                                imageVector = Icons.Rounded.Edit,
+                                contentDescription = "Edit salary breakup",
+                                tint = MaterialTheme.colorScheme.secondary,
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .clip(CircleShape)
+                                    .clickable(role = Role.Button, onClick = startEdit)
+                                    .padding(12.dp)
+                            )
+                        }
+                    }
                     PillTabs(
                         options = listOf("Monthly", "Annually"),
                         selectedIndex = tab,
@@ -97,7 +153,20 @@ fun SettingsScreen(onBack: () -> Unit, viewModel: SalaryViewModel = viewModel())
                         animationSpec = tween(250),
                         label = "breakupTab"
                     ) { t ->
-                        if (t == 0) MonthlyBreakup(breakup, viewModel) else AnnualBreakup(breakup)
+                        if (t == 0) {
+                            MonthlyBreakup(
+                                breakup = breakup,
+                                editing = editing,
+                                earningDrafts = earningDrafts,
+                                deductionDrafts = deductionDrafts,
+                                error = editError,
+                                onEditAmount = onEditAmount,
+                                onSave = saveEdit,
+                                onCancel = cancelEdit
+                            )
+                        } else {
+                            AnnualBreakup(breakup)
+                        }
                     }
                 }
             }
@@ -336,33 +405,30 @@ private fun AboutCard() {
 // ---------------------------------------------------------------- salary breakup
 
 /**
- * Monthly breakup: each earning/deduction is a fixed row (no X to remove, no Add button) - the
- * only way to change one is the pencil icon, which opens an inline name+amount edit form for that
- * ONE row via [EditItemForm]. Edit state is tracked per section (earnings vs deductions) by index,
- * since the two lists have independent indices.
+ * Monthly breakup. View mode: fixed rows (no per-row icons, no add/remove). The single pencil in the
+ * card header (see [SettingsScreen]) switches the whole section to edit mode: every earning and
+ * deduction amount becomes an input at once, names stay fixed, and Save writes all of them in one
+ * go ([SalaryViewModel.updateBreakupAmounts]) while Cancel throws the drafts away.
  */
 @Composable
-private fun MonthlyBreakup(breakup: Breakup, viewModel: SalaryViewModel) {
-    var editingEarning by remember { mutableStateOf<Int?>(null) }
-    var editingDeduction by remember { mutableStateOf<Int?>(null) }
-
+private fun MonthlyBreakup(
+    breakup: Breakup,
+    editing: Boolean,
+    earningDrafts: List<String>,
+    deductionDrafts: List<String>,
+    error: String?,
+    onEditAmount: (deduction: Boolean, index: Int, value: String) -> Unit,
+    onSave: () -> Unit,
+    onCancel: () -> Unit
+) {
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         SectionHeader("Earnings")
         if (breakup.earnings.isEmpty()) EmptyHint("No earnings added")
         breakup.earnings.forEachIndexed { i, item ->
-            if (editingEarning == i) {
-                EditItemForm(
-                    initialName = item.name,
-                    initialAmount = item.monthly,
-                    onSave = { n, a ->
-                        val ok = viewModel.updateBreakupItem(false, i, n, a)
-                        if (ok) editingEarning = null
-                        ok
-                    },
-                    onCancel = { editingEarning = null }
-                )
+            if (editing) {
+                AmountEditRow(item.name, earningDrafts.getOrElse(i) { "" }) { onEditAmount(false, i, it) }
             } else {
-                EditableRow(item.name, formatRupees(item.monthly)) { editingEarning = i }
+                BreakupRow(item.name, formatRupees(item.monthly))
             }
         }
         BreakupDivider()
@@ -371,24 +437,39 @@ private fun MonthlyBreakup(breakup: Breakup, viewModel: SalaryViewModel) {
         SectionHeader("Deductions")
         if (breakup.deductions.isEmpty()) EmptyHint("No deductions added")
         breakup.deductions.forEachIndexed { i, item ->
-            if (editingDeduction == i) {
-                EditItemForm(
-                    initialName = item.name,
-                    initialAmount = item.monthly,
-                    onSave = { n, a ->
-                        val ok = viewModel.updateBreakupItem(true, i, n, a)
-                        if (ok) editingDeduction = null
-                        ok
-                    },
-                    onCancel = { editingDeduction = null }
-                )
+            if (editing) {
+                AmountEditRow(item.name, deductionDrafts.getOrElse(i) { "" }) { onEditAmount(true, i, it) }
             } else {
-                EditableRow(item.name, "-" + formatRupees(item.monthly)) { editingDeduction = i }
+                BreakupRow(item.name, "-" + formatRupees(item.monthly))
             }
         }
         BreakupRow("Total Deductions", "-" + formatRupees(breakup.totalDeductions), bold = true)
         BreakupDivider()
         BreakupRow("Net Pay", formatRupees(breakup.netPay), bold = true, accent = true)
+        if (editing) {
+            if (error != null) {
+                Text(
+                    error,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.secondary
+                )
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                PillButton(
+                    text = "Save",
+                    onClick = onSave,
+                    horizontalPadding = 20.dp,
+                    verticalPadding = 10.dp
+                )
+                PillButton(
+                    text = "Cancel",
+                    filled = false,
+                    onClick = onCancel,
+                    horizontalPadding = 20.dp,
+                    verticalPadding = 10.dp
+                )
+            }
+        }
     }
 }
 
@@ -412,71 +493,24 @@ private fun EmptyHint(text: String) {
     )
 }
 
-/** Inline name+amount edit form for ONE existing earning/deduction row, opened by its pencil icon. */
-@Composable
-private fun EditItemForm(
-    initialName: String,
-    initialAmount: Double,
-    onSave: (String, Double) -> Boolean,
-    onCancel: () -> Unit
-) {
-    var name by remember { mutableStateOf(initialName) }
-    var amount by remember { mutableStateOf(formatPlainAmount(initialAmount)) }
-    var error by remember { mutableStateOf<String?>(null) }
-
-    AnimatedVisibility(
-        visible = true,
-        enter = fadeIn(tween(200)) + expandVertically(tween(200)),
-        exit = fadeOut(tween(150)) + shrinkVertically(tween(150))
-    ) {
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            InputBox(name, { name = it; error = null }, "Name", KeyboardType.Text)
-            InputBox(amount, { amount = it; error = null }, "Monthly amount", KeyboardType.Decimal)
-            if (error != null) {
-                Text(
-                    error.orEmpty(),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.secondary
-                )
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                PillButton(
-                    text = "Save",
-                    onClick = {
-                        val value = amount.replace(",", "").trim().toDoubleOrNull()
-                        if (value == null || !onSave(name, value)) {
-                            error = "Enter a name and an amount above 0"
-                        }
-                    },
-                    horizontalPadding = 20.dp,
-                    verticalPadding = 10.dp
-                )
-                PillButton(
-                    text = "Cancel",
-                    filled = false,
-                    onClick = onCancel,
-                    horizontalPadding = 20.dp,
-                    verticalPadding = 10.dp
-                )
-            }
-        }
-    }
-}
-
 /** 6500.0 -> "6500", 6500.5 -> "6500.5" (no trailing .0 cluttering the edit field). */
 private fun formatPlainAmount(value: Double): String =
     if (value == value.toLong().toDouble()) value.toLong().toString() else value.toString()
+
+/** Draft text -> amount, or null when it is not a finite number of 0 or more. */
+private fun parseAmount(text: String): Double? =
+    text.replace(",", "").trim().toDoubleOrNull()?.takeIf { it.isFinite() && it >= 0.0 }
 
 @Composable
 private fun InputBox(
     value: String,
     onChange: (String) -> Unit,
     placeholder: String,
-    keyboardType: KeyboardType
+    keyboardType: KeyboardType,
+    modifier: Modifier = Modifier.fillMaxWidth()
 ) {
     Box(
-        modifier = Modifier
-            .fillMaxWidth()
+        modifier = modifier
             .clip(RoundedCornerShape(20.dp))
             .background(MaterialTheme.colorScheme.secondary.copy(alpha = 0.08f))
             .padding(horizontal = 16.dp, vertical = 14.dp)
@@ -502,8 +536,9 @@ private fun InputBox(
     }
 }
 
+/** Edit-mode row: fixed label on the left, amount input on the right. */
 @Composable
-private fun EditableRow(label: String, amount: String, onEdit: () -> Unit) {
+private fun AmountEditRow(label: String, value: String, onChange: (String) -> Unit) {
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically
@@ -512,23 +547,16 @@ private fun EditableRow(label: String, amount: String, onEdit: () -> Unit) {
             text = label,
             style = MaterialTheme.typography.bodyLarge,
             color = MaterialTheme.colorScheme.secondary,
-            modifier = Modifier.weight(1f)
-        )
-        Text(
-            text = amount,
-            style = MaterialTheme.typography.bodyLarge,
-            color = MaterialTheme.colorScheme.onSurface
-        )
-        Icon(
-            imageVector = Icons.Rounded.Edit,
-            contentDescription = "Edit $label",
-            tint = MaterialTheme.colorScheme.secondary,
             modifier = Modifier
-                .padding(start = 6.dp)
-                .size(36.dp)
-                .clip(CircleShape)
-                .clickable(onClick = onEdit)
-                .padding(8.dp)
+                .weight(1f)
+                .padding(end = 12.dp)
+        )
+        InputBox(
+            value = value,
+            onChange = onChange,
+            placeholder = "0",
+            keyboardType = KeyboardType.Decimal,
+            modifier = Modifier.width(132.dp)
         )
     }
 }
