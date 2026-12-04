@@ -56,7 +56,7 @@ object Attendance {
         val holiday = inMonth.values.count { it == DayStatus.HOLIDAY }
         val lopUnits = unpaid + half * 0.5
         val dailyRate = if (totalDays > 0) round2(gross / totalDays) else 0.0
-        val lopAmount = round2(dailyRate * lopUnits)
+        val lopAmount = if (totalDays > 0) round2((gross / totalDays) * lopUnits) else 0.0
         return MonthAttendanceSummary(
             month = month,
             presentDays = present,
