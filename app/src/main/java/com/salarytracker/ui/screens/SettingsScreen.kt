@@ -154,16 +154,20 @@ fun SettingsScreen(onBack: () -> Unit, viewModel: SalaryViewModel = viewModel())
                         label = "breakupTab"
                     ) { t ->
                         if (t == 0) {
-                            MonthlyBreakup(
-                                breakup = breakup,
-                                editing = editing,
-                                earningDrafts = earningDrafts,
-                                deductionDrafts = deductionDrafts,
-                                error = editError,
-                                onEditAmount = onEditAmount,
-                                onSave = saveEdit,
-                                onCancel = cancelEdit
-                            )
+                            Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                                MonthlyBreakup(
+                                    breakup = breakup,
+                                    editing = editing,
+                                    earningDrafts = earningDrafts,
+                                    deductionDrafts = deductionDrafts,
+                                    error = editError,
+                                    onEditAmount = onEditAmount,
+                                    onSave = saveEdit,
+                                    onCancel = cancelEdit
+                                )
+                                // Unpaid-leave calendar (hidden while editing amounts)
+                                if (!editing) LeaveCalendarSection(viewModel, breakup)
+                            }
                         } else {
                             AnnualBreakup(breakup)
                         }
