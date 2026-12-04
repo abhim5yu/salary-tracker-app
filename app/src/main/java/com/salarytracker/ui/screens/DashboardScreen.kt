@@ -36,15 +36,18 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ArrowForward
+import androidx.compose.material.icons.rounded.BarChart
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.ChevronLeft
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -63,6 +66,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
@@ -73,6 +77,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.salarytracker.data.Attendance
+import com.salarytracker.data.DayStatus
 import com.salarytracker.data.MonthSummary
 import com.salarytracker.data.Reconciliation
 import com.salarytracker.data.SalaryEntry
@@ -91,6 +96,7 @@ import com.salarytracker.ui.components.StableAmountText
 import com.salarytracker.ui.formatDate
 import com.salarytracker.ui.formatRupees
 import com.salarytracker.ui.theme.NeonLime
+import java.time.LocalDate
 import java.time.YearMonth
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -106,7 +112,9 @@ private sealed class Route {
     data class Import(val sender: String) : Route()
     data class Detail(val entryId: String) : Route()
     data class Attendance(val month: YearMonth) : Route()
-    object Payslip : Route()
+    /** Read-only "Salary Breakdown" for one month (Quick Access -> Payslip). */
+    data class Payslip(val month: YearMonth) : Route()
+    /** "Yearly Overview": FY totals + monthly trend chart (Quick Access -> Reports). */
     object Reports : Route()
 }
 
@@ -131,7 +139,7 @@ fun DashboardScreen(viewModel: SalaryViewModel = viewModel()) {
                 onOpenImport = { route = Route.Import(it) },
                 onOpenDetail = { route = Route.Detail(it) },
                 onOpenAttendance = { route = Route.Attendance(it) },
-                onOpenPayslip = { route = Route.Payslip },
+                onOpenPayslip = { route = Route.Payslip(it) },
                 onOpenReports = { route = Route.Reports }
             )
             Route.Settings -> SettingsScreen(onBack = { route = Route.Home }, viewModel = viewModel)
@@ -150,12 +158,16 @@ fun DashboardScreen(viewModel: SalaryViewModel = viewModel()) {
                 initialMonth = current.month,
                 onBack = { route = Route.Home }
             )
-            Route.Payslip -> PayslipScreen(
+            is Route.Payslip -> PayslipScreen(
                 viewModel = viewModel,
+                month = current.month,
                 onBack = { route = Route.Home },
                 onEdit = { route = Route.Settings }
             )
-            Route.Reports -> ReportsScreen(viewModel = viewModel, onBack = { route = Route.Home })
+            Route.Reports -> ReportsScreen(
+                viewModel = viewModel,
+                onBack = { route = Route.Home }
+            )
         }
     }
 }
@@ -167,7 +179,7 @@ private fun HomeScreen(
     onOpenImport: (String) -> Unit,
     onOpenDetail: (String) -> Unit,
     onOpenAttendance: (YearMonth) -> Unit,
-    onOpenPayslip: () -> Unit,
+    onOpenPayslip: (YearMonth) -> Unit,
     onOpenReports: () -> Unit
 ) {
     val context = LocalContext.current
@@ -217,13 +229,6 @@ private fun HomeScreen(
     val summary = remember(entries, breakup, month) { Reconciliation.summarize(entries, breakup, month, zone) }
     val monthLabel = month.format(DateTimeFormatter.ofPattern("MMM yyyy", Locale.getDefault()))
 
-    // Attendance-based figures: expected pay for the shown month, LOP banner, and the next-month estimate
-    // (this calendar month's expected pay, which is paid next month).
-    val monthExpected = remember(attendance, breakup, month) { Attendance.expectedPay(attendance, month, breakup) }
-    val monthLop = remember(attendance, breakup, month) { Attendance.summarizeMonth(attendance, month, breakup.gross) }
-    val estimate = remember(attendance, breakup, nowMonth) { Attendance.expectedPay(attendance, nowMonth, breakup) }
-    val estimateMonthLabel = nowMonth.plusMonths(1).format(DateTimeFormatter.ofPattern("MMMM yyyy", Locale.getDefault()))
-
     // All history: Financial Year selector (1 Apr - 31 Mar) + a search box filtering by amount/source/date.
     val years = remember(entries) { Reconciliation.financialYearRange(entries, nowMonth, zone) }
     var pickedYear by remember { mutableStateOf<Int?>(null) }
@@ -262,7 +267,7 @@ private fun HomeScreen(
                 contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                // ---- Header: label + Settings gear ----
+                // ---- Header: label + Settings ----
                 item {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -284,17 +289,45 @@ private fun HomeScreen(
                                 color = MaterialTheme.colorScheme.onBackground
                             )
                         }
-                        SettingsGear(showDot = updateAvailable, onClick = onOpenSettings)
+                        Box(
+                            modifier = Modifier.semantics(mergeDescendants = true) {
+                                if (updateAvailable) stateDescription = "Update available"
+                            }
+                        ) {
+                            // Plain 48dp settings icon (no pill) to match the "Total salary" mockup header.
+                            Icon(
+                                imageVector = Icons.Rounded.Settings,
+                                contentDescription = "Settings",
+                                tint = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .clip(CircleShape)
+                                    .clickable(role = Role.Button, onClick = onOpenSettings)
+                                    .padding(12.dp)
+                            )
+                            if (updateAvailable) {
+                                Box(
+                                    modifier = Modifier
+                                        .align(Alignment.TopEnd)
+                                        .padding(top = 6.dp, end = 6.dp)
+                                        .size(10.dp)
+                                        .clip(CircleShape)
+                                        .background(NeonLime)
+                                )
+                            }
+                        }
                     }
                 }
 
-                // ---- Next Month Estimate (needs a typed salary breakup) ----
+                // ---- Next Month Estimate: attendance-aware projection of next month's net pay ----
                 if (breakup.gross > 0.0) {
                     item {
-                        EstimateCard(
-                            paidMonthLabel = estimateMonthLabel,
-                            amountText = formatRupees(estimate),
-                            onClick = onOpenPayslip
+                        val nextMonth = (latestMonth ?: nowMonth).plusMonths(1)
+                        val estimate = Attendance.expectedPay(breakup, attendance, nextMonth)
+                        NextMonthEstimateCard(
+                            monthLabel = nextMonth.format(DateTimeFormatter.ofPattern("MMMM yyyy", Locale.getDefault())),
+                            amount = estimate,
+                            onClick = { onOpenPayslip(nextMonth) }
                         )
                     }
                 }
@@ -318,7 +351,7 @@ private fun HomeScreen(
                     }
                 }
 
-                // ---- Selected month: gross, deductions, expected pay, reconciliation (or empty state) ----
+                // ---- Selected month: gross, deductions, received, reconciliation (or empty state) ----
                 if (entries.isEmpty()) {
                     item {
                         BentoCard(modifier = Modifier.fillMaxWidth()) {
@@ -347,7 +380,7 @@ private fun HomeScreen(
                     item {
                         MonthCard(
                             s = summary,
-                            expectedPay = monthExpected,
+                            attendance = attendance,
                             canPrev = monthIndex > 0,
                             canNext = monthIndex in 0 until months.size - 1,
                             onPrev = { if (monthIndex > 0) pickedMonth = months[monthIndex - 1] },
@@ -356,23 +389,46 @@ private fun HomeScreen(
                             onMarkAttendance = { onOpenAttendance(summary.month) }
                         )
                     }
-                    if (monthLop.lopUnits > 0.0) {
+
+                    // ---- LOP banner: shown only when the selected month has unpaid-leave/half-day marks ----
+                    // (plain val, not `remember` - this builder lambda isn't a @Composable scope)
+                    val lopDays = Attendance.summarizeMonth(attendance, month, summary.gross).lopUnits
+                    if (lopDays > 0.0) {
                         item {
-                            LopBanner(
-                                text = lopDaysText(monthLop.lopUnits) + " LOP applied",
-                                onClick = { onOpenAttendance(summary.month) }
-                            )
+                            LopBanner(days = lopDays, onClick = { onOpenAttendance(month) })
                         }
                     }
                 }
 
-                // ---- Quick Access ----
+                // ---- Quick Access: Attendance, Payslip (this month's Salary Breakdown), Reports ----
                 item {
-                    QuickAccessRow(
-                        onAttendance = { onOpenAttendance(month) },
-                        onPayslip = onOpenPayslip,
-                        onReports = onOpenReports
-                    )
+                    Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text(
+                            "Quick Access",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            QuickAccessTile(
+                                icon = Icons.Rounded.CalendarMonth,
+                                label = "Attendance",
+                                onClick = { onOpenAttendance(month) },
+                                modifier = Modifier.weight(1f)
+                            )
+                            QuickAccessTile(
+                                icon = Icons.Outlined.Description,
+                                label = "Payslip",
+                                onClick = { onOpenPayslip(month) },
+                                modifier = Modifier.weight(1f)
+                            )
+                            QuickAccessTile(
+                                icon = Icons.Rounded.BarChart,
+                                label = "Reports",
+                                onClick = onOpenReports,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                    }
                 }
 
                 // ---- Latest / All history ----
@@ -523,16 +579,115 @@ private fun HomeScreen(
 }
 
 /**
- * One month: Total Salary (gross), Deductions and Expected Pay (breakup net pay minus attendance LOP),
- * then a compact reconciliation summary (Difference, and Unexplained whenever an unexplained amount
- * exists) with the detailed rows tucked behind a collapsed "Details" row. Unexplained and Review
- * difference sit OUTSIDE the collapsible part, so they are always visible.
+ * "Next Month Estimate": [Attendance.expectedPay] for the month after the latest saved payout (or
+ * after the current month if nothing is saved yet). A projection only - it reads the typed breakup
+ * and any attendance marks already set for that month, nothing else; it is never a guarantee of what
+ * will actually be credited. Tapping it opens the read-only Payslip ("Salary Breakdown") for that month.
+ */
+@Composable
+private fun NextMonthEstimateCard(monthLabel: String, amount: Double, onClick: () -> Unit) {
+    BentoCard(modifier = Modifier.fillMaxWidth(), onClick = onClick) {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(
+                "Next Month Estimate",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.secondary
+            )
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Icon(
+                    imageVector = Icons.Rounded.CalendarMonth,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.secondary,
+                    modifier = Modifier.size(16.dp)
+                )
+                Text(monthLabel, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.secondary)
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    formatRupees(amount),
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 30.sp,
+                    color = NeonLime
+                )
+                Icon(
+                    imageVector = Icons.Rounded.ChevronRight,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.secondary
+                )
+            }
+        }
+    }
+}
+
+/** One Quick Access tile: icon + label, opens [onClick]. */
+@Composable
+private fun QuickAccessTile(icon: ImageVector, label: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    BentoCard(modifier = modifier.fillMaxWidth(), onClick = onClick) {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Icon(imageVector = icon, contentDescription = null, tint = MaterialTheme.colorScheme.onSurface)
+            Text(
+                label,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1
+            )
+        }
+    }
+}
+
+/**
+ * "N days LOP applied": shown on Home when the selected month has any Unpaid Leave / Half Day
+ * attendance marks, so the gap between the typed breakup and "Expected Pay" is never silent.
+ * Tapping it opens the Attendance calendar for that month.
+ */
+@Composable
+private fun LopBanner(days: Double, onClick: () -> Unit) {
+    val text = if (days == days.toLong().toDouble()) {
+        val n = days.toLong()
+        (if (n == 1L) "1 day LOP applied" else n.toString() + " days LOP applied")
+    } else {
+        days.toString() + " days LOP applied"
+    }
+    BentoCard(modifier = Modifier.fillMaxWidth(), onClick = onClick) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Icon(imageVector = Icons.Rounded.CalendarMonth, contentDescription = null, tint = NeonLime)
+                Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
+            }
+            Icon(
+                imageVector = Icons.Rounded.ChevronRight,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.secondary
+            )
+        }
+    }
+}
+
+/**
+ * One month: gross, itemized deductions and received, then a compact reconciliation summary
+ * (Difference, and Unexplained whenever an unexplained amount exists) with the detailed rows
+ * (Expected net, Received in bank, Itemized on this month's payouts) tucked behind a collapsed
+ * "Details" row so the card stays scannable. Nothing is hidden for good - all figures are one tap away.
+ * Unexplained and Review difference sit OUTSIDE the collapsible part, so they are always visible.
  * "Mark attendance" opens the Attendance calendar for this same month.
  */
 @Composable
 private fun MonthCard(
     s: MonthSummary,
-    expectedPay: Double,
+    attendance: Map<LocalDate, DayStatus>,
     canPrev: Boolean,
     canNext: Boolean,
     onPrev: () -> Unit,
@@ -604,7 +759,12 @@ private fun MonthCard(
                 ) {
                     Metric("Total Salary", formatRupees(s.gross), Modifier.weight(1f))
                     Metric("Deductions", "-" + formatRupees(s.itemized), Modifier.weight(1f))
-                    Metric("Expected Pay", formatRupees(expectedPay), Modifier.weight(1f))
+                    // Expected Pay = this month's breakup Net Pay (gross - configured deductions),
+                    // reduced by the attendance-based Loss of Pay for this same month - same idea as
+                    // Attendance.expectedPay, computed from MonthSummary's own fields since it has no
+                    // Breakup reference of its own.
+                    val lop = Attendance.summarizeMonth(attendance, s.month, s.gross).lopAmount
+                    Metric("Expected Pay", formatRupees(Reconciliation.round2(s.expectedNet - lop)), Modifier.weight(1f))
                 }
 
                 val diff = s.difference
