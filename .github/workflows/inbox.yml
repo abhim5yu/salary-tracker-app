@@ -1,0 +1,39 @@
+name: Sort inbox
+on:
+  push:
+    branches: [main]
+    paths: ['inbox/**']
+permissions:
+  contents: write
+  actions: write
+jobs:
+  sort:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Move and remove
+        run: |
+          shopt -s nullglob
+          for f in inbox/*; do
+            n=$(basename "$f")
+            [ "$n" = delete.txt ] && continue
+            m=$(git ls-files | grep -v '^inbox/' | awk -F/ -v n="$n" '$NF==n')
+            if [ -z "$m" ] || [ "$(echo "$m" | wc -l)" != 1 ]; then
+              echo "No single match for $n"; exit 1
+            fi
+            mv "$f" "$m"
+          done
+          if [ -f inbox/delete.txt ]; then
+            tr -d '\r' < inbox/delete.txt | while read -r p || [ -n "$p" ]; do
+              [ -n "$p" ] && git rm -q -- "$p"
+            done
+            rm inbox/delete.txt
+          fi
+          git config user.name github-actions
+          git config user.email github-actions@github.com
+          git add -A
+          git commit -m "Apply inbox files"
+          git push
+      - run: gh workflow run release.yml --ref main
+        env:
+          GH_TOKEN: ${{ github.token }}
