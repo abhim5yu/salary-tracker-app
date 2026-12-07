@@ -1,7 +1,9 @@
 package com.salarytracker.ui.screens
 
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -53,8 +55,8 @@ import java.util.Locale
 private val LopTint = Color(0xFFFF6B5D)
 
 /**
- * A monthly attendance calendar: tap a day to mark Paid Leave, Half Day, Unpaid Leave (LOP) or
- * Holiday (Present is the default and needs no mark). Shows the resulting day counts and, once a
+ * A monthly attendance calendar: tap a day to mark or clear Unpaid Leave (LOP), hold it to choose
+ * Paid Leave, Half Day, Unpaid Leave or Holiday (Present is the default and needs no mark). Shows the resulting day counts and, once a
  * salary breakup is typed in Settings, an estimated Loss of Pay amount, which can be applied to
  * that month's payout the same way the Review difference resolver does (one itemized item,
  * requires a tap to confirm, never touches any other month or the breakup itself).
@@ -125,7 +127,20 @@ fun AttendanceScreen(
 
         BentoCard(modifier = Modifier.fillMaxWidth()) {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                CalendarGrid(month = month, records = records, onDayClick = { selectedDate = it })
+                Text(
+                    "Tap a date to mark or clear Unpaid Leave. Hold for more options.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.secondary
+                )
+                CalendarGrid(
+                    month = month,
+                    records = records,
+                    onDayClick = { date ->
+                        viewModel.setAttendance(date, if (records[date] == null) DayStatus.UNPAID_LEAVE else null)
+                        applied = null
+                    },
+                    onDayLongClick = { selectedDate = it }
+                )
                 Legend()
             }
         }
@@ -255,7 +270,12 @@ fun AttendanceScreen(
 }
 
 @Composable
-private fun CalendarGrid(month: YearMonth, records: Map<LocalDate, DayStatus>, onDayClick: (LocalDate) -> Unit) {
+private fun CalendarGrid(
+    month: YearMonth,
+    records: Map<LocalDate, DayStatus>,
+    onDayClick: (LocalDate) -> Unit,
+    onDayLongClick: (LocalDate) -> Unit
+) {
     val totalDays = month.lengthOfMonth()
     val firstDay = month.atDay(1)
     // DayOfWeek is Monday=1..Sunday=7; % 7 makes Sunday=0, so the grid starts on Sunday.
@@ -287,6 +307,7 @@ private fun CalendarGrid(month: YearMonth, records: Map<LocalDate, DayStatus>, o
                             day = dayNum,
                             status = records[date],
                             onClick = { onDayClick(date) },
+                            onLongClick = { onDayLongClick(date) },
                             modifier = Modifier.weight(1f)
                         )
                     } else {
@@ -298,14 +319,26 @@ private fun CalendarGrid(month: YearMonth, records: Map<LocalDate, DayStatus>, o
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun DayCell(day: Int, status: DayStatus?, onClick: () -> Unit, modifier: Modifier = Modifier) {
+private fun DayCell(
+    day: Int,
+    status: DayStatus?,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
     Column(
         modifier = modifier
             .aspectRatio(1f)
             .clip(RoundedCornerShape(10.dp))
             .background(if (status == null) MaterialTheme.colorScheme.secondary.copy(alpha = 0.06f) else statusColor(status))
-            .clickable(onClick = onClick),
+            .combinedClickable(
+                onClickLabel = "Mark or clear leave",
+                onLongClickLabel = "Show leave options",
+                onLongClick = onLongClick,
+                onClick = onClick
+            ),
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
