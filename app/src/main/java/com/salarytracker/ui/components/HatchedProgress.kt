@@ -16,7 +16,6 @@ import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.salarytracker.ui.theme.NeonLime
 import kotlin.math.min
 
 /**
@@ -28,9 +27,10 @@ fun HatchedProgress(
     progress: Float,
     modifier: Modifier = Modifier,
     trackColor: Color = MaterialTheme.colorScheme.secondary.copy(alpha = 0.12f),
-    fillColor: Color = NeonLime,
+    fillColor: Color? = null,
     height: Dp = 18.dp
 ) {
+    val actualFillColor = fillColor ?: MaterialTheme.colorScheme.primary
     val clamped = progress.coerceIn(0f, 1f)
     val animatedProgress by animateFloatAsState(
         targetValue = clamped,
@@ -59,14 +59,14 @@ fun HatchedProgress(
         if (fillWidth > 0f) {
             clipPath(trackPath) {
                 // solid base so the hatch reads clearly
-                drawRect(color = fillColor.copy(alpha = 0.22f), size = size.copy(width = fillWidth))
+                drawRect(color = actualFillColor.copy(alpha = 0.22f), size = size.copy(width = fillWidth))
 
                 val spacing = 8.dp.toPx()
                 val strokeWidth = 3.dp.toPx()
                 var x = -size.height
                 while (x < fillWidth) {
                     drawLine(
-                        color = fillColor,
+                        color = actualFillColor,
                         start = Offset(x, size.height),
                         end = Offset(x + size.height, 0f),
                         strokeWidth = strokeWidth
