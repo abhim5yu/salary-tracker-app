@@ -70,7 +70,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -85,8 +84,6 @@ import com.salarytracker.data.MonthSummary
 import com.salarytracker.data.Reconciliation
 import com.salarytracker.data.SalaryEntry
 import com.salarytracker.data.SalaryParser
-import com.salarytracker.data.UpdateRepository
-import com.salarytracker.data.UpdateState
 import com.salarytracker.data.YearSummary
 import com.salarytracker.ui.SalaryViewModel
 import com.salarytracker.ui.components.ArrowButton
@@ -140,7 +137,6 @@ fun DashboardScreen(viewModel: SalaryViewModel = viewModel()) {
             when (current) {
             Route.Home -> HomeScreen(
                 viewModel = viewModel,
-                onOpenSettings = { route = Route.Settings },
                 onOpenImport = { route = Route.Import(it) },
                 onOpenDetail = { route = Route.Detail(it) },
                 onOpenAttendance = { route = Route.Attendance(it) },
@@ -213,14 +209,12 @@ fun DashboardScreen(viewModel: SalaryViewModel = viewModel()) {
 @Composable
 private fun HomeScreen(
     viewModel: SalaryViewModel,
-    onOpenSettings: () -> Unit,
     onOpenImport: (String) -> Unit,
     onOpenDetail: (String) -> Unit,
     onOpenAttendance: (YearMonth) -> Unit,
     onOpenPayslip: (YearMonth) -> Unit,
     onOpenReports: () -> Unit
 ) {
-    val context = LocalContext.current
     val entries by viewModel.entries.collectAsState()
     val total by viewModel.total.collectAsState()
     val breakup by viewModel.breakup.collectAsState()
@@ -230,13 +224,6 @@ private fun HomeScreen(
     var showSheet by remember { mutableStateOf(false) }
     var showDiscrepancySheet by remember { mutableStateOf(false) }
     var pickedMonth by remember { mutableStateOf<YearMonth?>(null) }
-
-    // Quiet update check once per app launch; only a small dot on Settings shows the result.
-    val updates = remember { UpdateRepository.getInstance(context) }
-    val updateState by updates.state.collectAsState()
-    LaunchedEffect(Unit) { updates.check(true) }
-    val updateAvailable = updateState is UpdateState.Available ||
-        updateState is UpdateState.Downloading || updateState is UpdateState.ReadyToInstall
 
     BackHandler(enabled = showSheet || showDiscrepancySheet) { showSheet = false; showDiscrepancySheet = false }
 
@@ -305,46 +292,13 @@ private fun HomeScreen(
                 contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                // ---- Header: label + Settings ----
+                // ---- App title ----
                 item {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            "Total salary",
-                            style = MaterialTheme.typography.titleLarge,
-                            color = MaterialTheme.colorScheme.onBackground
-                        )
-                        Box(
-                            modifier = Modifier.semantics(mergeDescendants = true) {
-                                if (updateAvailable) stateDescription = "Update available"
-                            }
-                        ) {
-                            // Plain 48dp settings icon (no pill) to match the "Total salary" mockup header.
-                            Icon(
-                                imageVector = Icons.Rounded.Settings,
-                                contentDescription = "Settings",
-                                tint = MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier
-                                    .size(48.dp)
-                                    .clip(CircleShape)
-                                    .clickable(role = Role.Button, onClick = onOpenSettings)
-                                    .padding(12.dp)
-                            )
-                            if (updateAvailable) {
-                                Box(
-                                    modifier = Modifier
-                                        .align(Alignment.TopEnd)
-                                        .padding(top = 6.dp, end = 6.dp)
-                                        .size(10.dp)
-                                        .clip(CircleShape)
-                                        .background(MaterialTheme.colorScheme.primary)
-                                )
-                            }
-                        }
-                    }
+                    Text(
+                        "Total salary",
+                        style = MaterialTheme.typography.headlineSmall,
+                        color = MaterialTheme.colorScheme.onBackground
+                    )
                 }
 
                 // ---- Next Month Estimate: attendance-aware projection of next month's net pay ----
