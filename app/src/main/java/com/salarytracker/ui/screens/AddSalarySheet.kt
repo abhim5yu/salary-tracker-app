@@ -127,7 +127,6 @@ fun AddSalarySheet(
                 icon = Icons.Outlined.ContentPaste,
                 title = "Paste & add from clipboard",
                 subtitle = "Adds the salary SMS you last copied",
-                highlighted = true,
                 onClick = { pasteFromClipboard() }
             )
             OptionCard(
@@ -334,7 +333,6 @@ private fun OptionCard(
     icon: ImageVector,
     title: String,
     subtitle: String,
-    highlighted: Boolean = false,
     onClick: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit = {}
 ) {
@@ -343,7 +341,7 @@ private fun OptionCard(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(24.dp))
+            .clip(MaterialTheme.shapes.medium)
             .background(MaterialTheme.colorScheme.surfaceVariant)
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
             .padding(16.dp),
