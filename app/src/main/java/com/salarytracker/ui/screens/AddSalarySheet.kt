@@ -54,13 +54,10 @@ import com.salarytracker.ui.SalaryViewModel
 import com.salarytracker.ui.components.PillButton
 import com.salarytracker.ui.components.SheetField
 import com.salarytracker.ui.formatRupees
-import com.salarytracker.ui.theme.NeonLime
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
-
-private val Ink = Color(0xFF14160C)
 
 /** Bottom sheet: Paste & add from clipboard / Import by SMS sender / Enter manually. */
 @Composable
@@ -341,13 +338,13 @@ private fun OptionCard(
     onClick: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit = {}
 ) {
-    val titleColor = if (highlighted) Ink else MaterialTheme.colorScheme.onSurface
-    val subColor = if (highlighted) Ink.copy(alpha = 0.7f) else MaterialTheme.colorScheme.secondary
+    val titleColor = MaterialTheme.colorScheme.onSurface
+    val subColor = MaterialTheme.colorScheme.onSurfaceVariant
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(24.dp))
-            .background(if (highlighted) NeonLime else MaterialTheme.colorScheme.secondary.copy(alpha = 0.08f))
+            .background(MaterialTheme.colorScheme.surfaceVariant)
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
             .padding(16.dp),
         verticalAlignment = Alignment.Top
@@ -355,7 +352,7 @@ private fun OptionCard(
         Icon(
             imageVector = icon,
             contentDescription = null,
-            tint = if (highlighted) Ink else NeonLime,
+            tint = MaterialTheme.colorScheme.primary,
             modifier = Modifier.size(28.dp)
         )
         Spacer(Modifier.width(14.dp))
