@@ -35,7 +35,6 @@ import com.salarytracker.data.SalaryEntry
 import com.salarytracker.ui.components.PillButton
 import com.salarytracker.ui.components.SheetField
 import com.salarytracker.ui.formatRupees
-import com.salarytracker.ui.theme.NeonLime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
@@ -157,7 +156,7 @@ fun DiscrepancySheet(
                 }
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     Text("Unexplained after", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.secondary)
-                    Text(formatRupees(after), style = MaterialTheme.typography.bodyMedium, color = NeonLime)
+                    Text(formatRupees(after), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
                 }
             }
         }
