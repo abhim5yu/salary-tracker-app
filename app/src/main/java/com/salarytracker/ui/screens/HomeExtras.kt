@@ -36,7 +36,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.salarytracker.ui.components.BentoCard
 import com.salarytracker.ui.components.StableAmountText
-import com.salarytracker.ui.theme.NeonLime
 
 /** Plain gear icon (48dp target) with the small lime dot when an update is available. */
 @Composable
@@ -63,7 +62,7 @@ internal fun SettingsGear(showDot: Boolean, onClick: () -> Unit) {
                     .padding(top = 8.dp, end = 8.dp)
                     .size(10.dp)
                     .clip(CircleShape)
-                    .background(NeonLime)
+                    .background(MaterialTheme.colorScheme.primary)
             )
         }
     }
@@ -102,7 +101,7 @@ internal fun EstimateCard(paidMonthLabel: String, amountText: String, onClick: (
                     text = amountText,
                     fontSize = 40.sp,
                     fontWeight = FontWeight.Bold,
-                    color = NeonLime
+                    color = MaterialTheme.colorScheme.primary
                 )
                 Icon(
                     Icons.Rounded.ChevronRight,
@@ -122,7 +121,7 @@ internal fun LopBanner(text: String, onClick: () -> Unit) {
             Icon(
                 Icons.Rounded.Info,
                 contentDescription = null,
-                tint = NeonLime,
+                tint = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.size(20.dp)
             )
             Spacer(Modifier.width(12.dp))
