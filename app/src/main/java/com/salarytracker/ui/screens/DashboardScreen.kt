@@ -48,10 +48,13 @@ import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -123,15 +126,18 @@ fun DashboardScreen(viewModel: SalaryViewModel = viewModel()) {
 
     BackHandler(enabled = route != Route.Home) { route = Route.Home }
 
-    Crossfade(
-        targetState = route,
+    Column(
         modifier = Modifier
             .fillMaxSize()
-            .systemBarsPadding(),
-        animationSpec = tween(250),
-        label = "route"
-    ) { current ->
-        when (current) {
+            .systemBarsPadding()
+    ) {
+        Crossfade(
+            targetState = route,
+            modifier = Modifier.weight(1f).fillMaxWidth(),
+            animationSpec = tween(250),
+            label = "route"
+        ) { current ->
+            when (current) {
             Route.Home -> HomeScreen(
                 viewModel = viewModel,
                 onOpenSettings = { route = Route.Settings },
@@ -167,6 +173,39 @@ fun DashboardScreen(viewModel: SalaryViewModel = viewModel()) {
                 viewModel = viewModel,
                 onBack = { route = Route.Home }
             )
+            }
+        }
+
+        if (route == Route.Home || route == Route.Settings || route == Route.Reports || route is Route.Attendance) {
+            NavigationBar {
+                NavigationBarItem(
+                    selected = route == Route.Home,
+                    onClick = { route = Route.Home },
+                    icon = { Icon(Icons.Rounded.Home, contentDescription = null) },
+                    label = { Text("Home") }
+                )
+                NavigationBarItem(
+                    selected = route is Route.Attendance,
+                    onClick = {
+                        val month = (route as? Route.Attendance)?.month ?: YearMonth.now()
+                        route = Route.Attendance(month)
+                    },
+                    icon = { Icon(Icons.Rounded.CalendarMonth, contentDescription = null) },
+                    label = { Text("Attendance") }
+                )
+                NavigationBarItem(
+                    selected = route == Route.Reports,
+                    onClick = { route = Route.Reports },
+                    icon = { Icon(Icons.Rounded.BarChart, contentDescription = null) },
+                    label = { Text("Reports") }
+                )
+                NavigationBarItem(
+                    selected = route == Route.Settings,
+                    onClick = { route = Route.Settings },
+                    icon = { Icon(Icons.Rounded.Settings, contentDescription = null) },
+                    label = { Text("Settings") }
+                )
+            }
         }
     }
 }
