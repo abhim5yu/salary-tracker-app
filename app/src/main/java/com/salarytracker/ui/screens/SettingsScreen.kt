@@ -63,8 +63,6 @@ import com.salarytracker.ui.components.PillButton
 import com.salarytracker.ui.components.PillTabs
 import com.salarytracker.ui.components.ScreenHeader
 import com.salarytracker.ui.formatRupees
-import com.salarytracker.ui.theme.NeonLime
-import com.salarytracker.ui.theme.NeonLimeDim
 
 @Composable
 fun SettingsScreen(onBack: () -> Unit, viewModel: SalaryViewModel = viewModel()) {
@@ -220,7 +218,7 @@ private fun UpdateCard() {
                         "Update available",
                         style = MaterialTheme.typography.bodyMedium,
                         fontWeight = FontWeight.SemiBold,
-                        color = NeonLime
+                        color = MaterialTheme.colorScheme.primary
                     )
                 }
             }
@@ -535,7 +533,7 @@ private fun InputBox(
             textStyle = MaterialTheme.typography.bodyMedium.copy(
                 color = MaterialTheme.colorScheme.onSurface
             ),
-            cursorBrush = SolidColor(NeonLimeDim)
+            cursorBrush = SolidColor(MaterialTheme.colorScheme.primary)
         )
     }
 }
@@ -606,7 +604,7 @@ private fun BreakupRow(
             text = amount,
             style = MaterialTheme.typography.bodyLarge,
             fontWeight = if (bold) FontWeight.SemiBold else FontWeight.Normal,
-            color = if (accent) NeonLime else MaterialTheme.colorScheme.onSurface
+            color = if (accent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
         )
     }
 }
