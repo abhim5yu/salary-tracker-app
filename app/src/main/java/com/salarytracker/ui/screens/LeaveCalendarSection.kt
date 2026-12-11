@@ -43,7 +43,6 @@ import com.salarytracker.data.Reconciliation
 import com.salarytracker.ui.SalaryViewModel
 import com.salarytracker.ui.components.PillButton
 import com.salarytracker.ui.formatRupees
-import com.salarytracker.ui.theme.NeonLime
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.YearMonth
@@ -178,7 +177,7 @@ fun LeaveCalendarSection(viewModel: SalaryViewModel, breakup: Breakup) {
                 target.deductions.any { it.name.equals(LOP_NAME, ignoreCase = true) } -> Text(
                     "Loss of Pay is already in this payout's itemized deductions. Change it from View details on Home.",
                     style = MaterialTheme.typography.bodyMedium,
-                    color = NeonLime
+                    color = MaterialTheme.colorScheme.primary
                 )
                 else -> PillButton(
                     text = "Add to itemized deductions",
