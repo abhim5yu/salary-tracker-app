@@ -95,7 +95,6 @@ import com.salarytracker.ui.components.SheetField
 import com.salarytracker.ui.components.StableAmountText
 import com.salarytracker.ui.formatDate
 import com.salarytracker.ui.formatRupees
-import com.salarytracker.ui.theme.NeonLime
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.ZoneId
@@ -280,7 +279,7 @@ private fun HomeScreen(
                                     .size(14.dp)
                                     .rotate(45f)
                                     .clip(RoundedCornerShape(4.dp))
-                                    .background(NeonLime)
+                                    .background(MaterialTheme.colorScheme.primary)
                             )
                             Spacer(Modifier.width(14.dp))
                             Text(
@@ -312,7 +311,7 @@ private fun HomeScreen(
                                         .padding(top = 6.dp, end = 6.dp)
                                         .size(10.dp)
                                         .clip(CircleShape)
-                                        .background(NeonLime)
+                                        .background(MaterialTheme.colorScheme.primary)
                                 )
                             }
                         }
@@ -612,7 +611,7 @@ private fun NextMonthEstimateCard(monthLabel: String, amount: Double, onClick: (
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold,
                     fontSize = 30.sp,
-                    color = NeonLime
+                    color = MaterialTheme.colorScheme.primary
                 )
                 Icon(
                     imageVector = Icons.Rounded.ChevronRight,
@@ -664,7 +663,7 @@ private fun LopBanner(days: Double, onClick: () -> Unit) {
             verticalAlignment = Alignment.CenterVertically
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Icon(imageVector = Icons.Rounded.CalendarMonth, contentDescription = null, tint = NeonLime)
+                Icon(imageVector = Icons.Rounded.CalendarMonth, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                 Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
             }
             Icon(
@@ -941,7 +940,7 @@ private fun ReconRow(label: String, value: String, accent: Boolean = false, emph
             value,
             style = if (emphasize) MaterialTheme.typography.titleMedium else MaterialTheme.typography.bodyMedium,
             fontWeight = if (emphasize) FontWeight.SemiBold else FontWeight.Normal,
-            color = if (accent) NeonLime else MaterialTheme.colorScheme.onSurface
+            color = if (accent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
         )
     }
 }
@@ -964,13 +963,13 @@ private fun EntryCard(
                 modifier = Modifier
                     .size(44.dp)
                     .clip(CircleShape)
-                    .background(NeonLime.copy(alpha = 0.14f)),
+                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
                     imageVector = Icons.Rounded.ArrowForward,
                     contentDescription = null,
-                    tint = NeonLime,
+                    tint = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.size(22.dp)
                 )
             }
