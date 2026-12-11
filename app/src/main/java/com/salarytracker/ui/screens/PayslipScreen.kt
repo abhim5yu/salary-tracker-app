@@ -36,7 +36,6 @@ import com.salarytracker.ui.components.BentoCard
 import com.salarytracker.ui.components.PillTabs
 import com.salarytracker.ui.components.ScreenHeader
 import com.salarytracker.ui.formatRupees
-import com.salarytracker.ui.theme.NeonLime
 import java.time.YearMonth
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -150,8 +149,8 @@ fun PayslipScreen(
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Text("Net Pay", style = MaterialTheme.typography.titleMedium, color = NeonLime, fontWeight = FontWeight.Bold)
-                                    Text(formatRupees(breakup.netPay), style = MaterialTheme.typography.titleLarge, color = NeonLime, fontWeight = FontWeight.Bold)
+                                    Text("Net Pay", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+                                    Text(formatRupees(breakup.netPay), style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
                                 }
                             }
 
@@ -192,8 +191,8 @@ fun PayslipScreen(
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Text("Net Pay (Annual)", style = MaterialTheme.typography.titleMedium, color = NeonLime, fontWeight = FontWeight.Bold)
-                                    Text(formatRupees(breakup.netPay * 12), style = MaterialTheme.typography.titleLarge, color = NeonLime, fontWeight = FontWeight.Bold)
+                                    Text("Net Pay (Annual)", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+                                    Text(formatRupees(breakup.netPay * 12), style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
                                 }
                             }
                         }
