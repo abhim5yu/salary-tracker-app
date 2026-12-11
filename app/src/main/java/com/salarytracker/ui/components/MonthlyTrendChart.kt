@@ -16,7 +16,6 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.salarytracker.ui.theme.NeonLime
 
 /**
  * A simple 12-bar monthly trend chart (no chart library - plain Compose Canvas, matching the
@@ -31,7 +30,7 @@ fun MonthlyTrendChart(
     barHeight: Dp = 120.dp
 ) {
     val maxVal = (values.maxOfOrNull { it.second } ?: 0.0).coerceAtLeast(1.0)
-    val barColor = NeonLime
+    val barColor = MaterialTheme.colorScheme.primary
     val emptyColor = MaterialTheme.colorScheme.secondary.copy(alpha = 0.18f)
     val labelColor = MaterialTheme.colorScheme.secondary
 
