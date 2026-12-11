@@ -45,7 +45,6 @@ import com.salarytracker.ui.components.BentoCard
 import com.salarytracker.ui.components.PillButton
 import com.salarytracker.ui.components.ScreenHeader
 import com.salarytracker.ui.formatRupees
-import com.salarytracker.ui.theme.NeonLime
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.ZoneId
@@ -217,7 +216,7 @@ fun AttendanceScreen(
                             verticalPadding = 12.dp
                         )
                         if (applied != null) {
-                            Text(applied.orEmpty(), style = MaterialTheme.typography.bodyMedium, color = NeonLime)
+                            Text(applied.orEmpty(), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
                         }
                     }
                 }
@@ -353,8 +352,8 @@ private fun DayCell(
 @Composable
 private fun statusColor(status: DayStatus?): Color = when (status) {
     null, DayStatus.PRESENT -> MaterialTheme.colorScheme.secondary.copy(alpha = 0.06f)
-    DayStatus.PAID_LEAVE -> NeonLime.copy(alpha = 0.22f)
-    DayStatus.HALF_DAY -> NeonLime.copy(alpha = 0.12f)
+    DayStatus.PAID_LEAVE -> MaterialTheme.colorScheme.primary.copy(alpha = 0.22f)
+    DayStatus.HALF_DAY -> MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
     DayStatus.UNPAID_LEAVE -> LopTint.copy(alpha = 0.28f)
     DayStatus.HOLIDAY -> MaterialTheme.colorScheme.secondary.copy(alpha = 0.18f)
 }
