@@ -1,12 +1,12 @@
 package com.salarytracker.ui.components
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -43,7 +43,7 @@ fun PillButton(
             onClick = onClick,
             modifier = modifier.heightIn(min = 48.dp),
             shape = MaterialTheme.shapes.small,
-            contentPadding = ButtonDefaults.ContentPadding,
+            contentPadding = PaddingValues(0.dp),
             content = { content() }
         )
     } else {
@@ -51,7 +51,7 @@ fun PillButton(
             onClick = onClick,
             modifier = modifier.heightIn(min = 48.dp),
             shape = MaterialTheme.shapes.small,
-            contentPadding = ButtonDefaults.ContentPadding,
+            contentPadding = PaddingValues(0.dp),
             content = { content() }
         )
     }
