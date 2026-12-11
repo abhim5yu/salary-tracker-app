@@ -70,6 +70,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -84,6 +85,7 @@ import com.salarytracker.data.MonthSummary
 import com.salarytracker.data.Reconciliation
 import com.salarytracker.data.SalaryEntry
 import com.salarytracker.data.SalaryParser
+import com.salarytracker.data.UpdateRepository
 import com.salarytracker.data.YearSummary
 import com.salarytracker.ui.SalaryViewModel
 import com.salarytracker.ui.components.ArrowButton
@@ -215,6 +217,10 @@ private fun HomeScreen(
     onOpenPayslip: (YearMonth) -> Unit,
     onOpenReports: () -> Unit
 ) {
+    val context = LocalContext.current
+    val updates = remember { UpdateRepository.getInstance(context) }
+    LaunchedEffect(Unit) { updates.check(true) }
+
     val entries by viewModel.entries.collectAsState()
     val total by viewModel.total.collectAsState()
     val breakup by viewModel.breakup.collectAsState()
