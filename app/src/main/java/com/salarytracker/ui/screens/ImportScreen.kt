@@ -50,7 +50,6 @@ import com.salarytracker.ui.components.PillButton
 import com.salarytracker.ui.components.ScreenHeader
 import com.salarytracker.ui.formatDate
 import com.salarytracker.ui.formatRupees
-import com.salarytracker.ui.theme.NeonLime
 
 /**
  * Shows the credit SMS that mention [sender] (a typed name, or a payer name learned from the salary
@@ -122,7 +121,7 @@ fun ImportScreen(
                         Icon(
                             imageVector = Icons.Rounded.CheckCircle,
                             contentDescription = null,
-                            tint = NeonLime,
+                            tint = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.size(28.dp)
                         )
                         Text(
@@ -298,7 +297,7 @@ private fun MessageCard(c: SalaryEntry, saved: Boolean, onClick: (() -> Unit)?) 
                     formatRupees(c.amount),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
-                    color = if (saved) MaterialTheme.colorScheme.onSurface else NeonLime
+                    color = if (saved) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.primary
                 )
                 Text(
                     formatDate(c.timestamp),
@@ -324,20 +323,20 @@ private fun MessageCard(c: SalaryEntry, saved: Boolean, onClick: (() -> Unit)?) 
                     Icon(
                         imageVector = Icons.Rounded.CheckCircle,
                         contentDescription = "Saved",
-                        tint = NeonLime,
+                        tint = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.size(28.dp)
                     )
                     Text(
                         "Saved",
                         style = MaterialTheme.typography.bodyMedium,
-                        color = NeonLime
+                        color = MaterialTheme.colorScheme.primary
                     )
                 }
             } else {
                 Icon(
                     imageVector = Icons.Rounded.Add,
                     contentDescription = "Add",
-                    tint = NeonLime,
+                    tint = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.size(28.dp)
                 )
             }
